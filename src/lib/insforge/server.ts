@@ -3,6 +3,7 @@ import "server-only";
 import { createAdminClient } from "@insforge/sdk";
 import { createServerClient } from "@insforge/sdk/ssr";
 import { cookies } from "next/headers";
+import { cache } from "react";
 import type { AgentTargetId, BuilderProfileId } from "@/domain";
 import type { AiProviderId } from "@/ai/providers";
 
@@ -112,30 +113,32 @@ export async function getUserProfileById(
   return data as UserProfileRecord;
 }
 
-export async function getCurrentAuthSession(): Promise<AuthSession | null> {
-  try {
-    const client = await getInsForgeServerClient();
-    const { data, error } = await client.auth.getCurrentUser();
-    if (error || !data?.user?.id) {
+export const getCurrentAuthSession = cache(
+  async (): Promise<AuthSession | null> => {
+    try {
+      const client = await getInsForgeServerClient();
+      const { data, error } = await client.auth.getCurrentUser();
+      if (error || !data?.user?.id) {
+        return null;
+      }
+
+      const user: AuthenticatedUser = {
+        id: data.user.id,
+        email: data.user.email,
+        name:
+          (typeof data.user.profile?.name === "string"
+            ? data.user.profile.name
+            : undefined) ?? undefined,
+        emailVerified: data.user.emailVerified,
+      };
+
+      const profile = await getUserProfileById(user.id);
+      return { user, profile };
+    } catch {
       return null;
     }
-
-    const user: AuthenticatedUser = {
-      id: data.user.id,
-      email: data.user.email,
-      name:
-        (typeof data.user.profile?.name === "string"
-          ? data.user.profile.name
-          : undefined) ?? undefined,
-      emailVerified: data.user.emailVerified,
-    };
-
-    const profile = await getUserProfileById(user.id);
-    return { user, profile };
-  } catch {
-    return null;
-  }
-}
+  },
+);
 
 export async function requireAuthSession(): Promise<AuthSession> {
   const session = await getCurrentAuthSession();

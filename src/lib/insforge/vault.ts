@@ -1,5 +1,6 @@
 import "server-only";
 
+import { cache } from "react";
 import { z } from "zod";
 import {
   aiProviderIdSchema,
@@ -67,22 +68,22 @@ function toSummary(row: StoredKeyRow): SavedApiKeySummary {
  * Lists the user's saved API key providers as masked summaries only.
  * Never returns ciphertext or plaintext keys to callers.
  */
-export async function listMaskedUserApiKeys(
-  userId: string,
-): Promise<SavedApiKeySummary[]> {
-  const admin = getInsForgeAdminClient();
-  const { data, error } = await admin.database
-    .from("user_api_keys")
-    .select("provider, key_hint, preferred_model, updated_at")
-    .eq("user_id", userId)
-    .order("updated_at", { ascending: false });
+export const listMaskedUserApiKeys = cache(
+  async (userId: string): Promise<SavedApiKeySummary[]> => {
+    const admin = getInsForgeAdminClient();
+    const { data, error } = await admin.database
+      .from("user_api_keys")
+      .select("provider, key_hint, preferred_model, updated_at")
+      .eq("user_id", userId)
+      .order("updated_at", { ascending: false });
 
-  if (error || !Array.isArray(data)) {
-    return [];
-  }
+    if (error || !Array.isArray(data)) {
+      return [];
+    }
 
-  return (data as StoredKeyRow[]).map(toSummary);
-}
+    return (data as StoredKeyRow[]).map(toSummary);
+  },
+);
 
 /**
  * Encrypts a user's BYOK key with AES-256-GCM and upserts it into public.user_api_keys.

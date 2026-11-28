@@ -1,5 +1,4 @@
 import { notFound, redirect } from "next/navigation";
-import { AppShell } from "@/components/app/app-shell";
 import { ProjectWorkspaceClient } from "@/components/app/project-workspace-client";
 import { renderProjectBundle, validateGeneratedBundle } from "@/engine";
 import { getUserProjectById } from "@/lib/insforge/projects";
@@ -35,25 +34,21 @@ export default async function ProjectDetailPage({
 
   const bundle = renderProjectBundle(project.blueprint);
   const validation = validateGeneratedBundle(bundle);
-  const fullName =
-    session.profile?.full_name || session.user.name || session.user.email;
 
   return (
-    <AppShell userName={fullName} userEmail={session.user.email}>
-      <ProjectWorkspaceClient
-        projectId={project.id}
-        stackSummary={project.stackSummary}
-        rawSpecText={project.rawSpecText}
-        sourceFileName={project.sourceFileName}
-        sourceFileSize={project.sourceFileSize}
-        hasSourceDocument={Boolean(project.sourceFileKey)}
-        updatedAt={project.updatedAt}
-        initialBlueprint={project.blueprint}
-        initialBundle={bundle}
-        initialValidation={validation}
-        savedKeys={savedKeys}
-        defaultProvider={session.profile?.preferred_provider ?? "google"}
-      />
-    </AppShell>
+    <ProjectWorkspaceClient
+      projectId={project.id}
+      stackSummary={project.stackSummary}
+      rawSpecText={project.rawSpecText}
+      sourceFileName={project.sourceFileName}
+      sourceFileSize={project.sourceFileSize}
+      hasSourceDocument={Boolean(project.sourceFileKey)}
+      updatedAt={project.updatedAt}
+      initialBlueprint={project.blueprint}
+      initialBundle={bundle}
+      initialValidation={validation}
+      savedKeys={savedKeys}
+      defaultProvider={session.profile?.preferred_provider ?? "google"}
+    />
   );
 }

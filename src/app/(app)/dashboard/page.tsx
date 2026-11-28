@@ -1,5 +1,4 @@
 import { redirect } from "next/navigation";
-import { AppShell } from "@/components/app/app-shell";
 import { DashboardClient } from "@/components/app/dashboard-client";
 import { listUserProjects } from "@/lib/insforge/projects";
 import {
@@ -31,12 +30,10 @@ export default async function DashboardPage() {
     "Builder";
 
   return (
-    <AppShell userName={fullName} userEmail={session.user.email}>
-      <DashboardClient
-        firstName={firstName}
-        initialProjects={projects}
-        savedKeys={savedKeys}
-      />
-    </AppShell>
+    <DashboardClient
+      firstName={firstName}
+      initialProjects={projects}
+      savedKeys={savedKeys}
+    />
   );
 }

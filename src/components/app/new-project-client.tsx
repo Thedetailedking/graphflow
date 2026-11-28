@@ -546,7 +546,7 @@ export function NewProjectClient({
       {/* Live Animated Skeleton Progress Overlay when AI is working */}
       {isBusy && busyMode && (
         <Card className="animate-step-in border-primary/35 bg-card">
-          <CardContent className="space-y-4 p-6">
+          <CardContent className="space-y-5 p-6">
             <div className="flex items-center gap-3">
               <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-primary/35 bg-accent text-primary">
                 <Loader2 className="h-4 w-4 animate-spin" />
@@ -564,10 +564,38 @@ export function NewProjectClient({
                 </p>
               </div>
             </div>
-            <div className="space-y-2 pt-1">
-              <Skeleton className="h-3 w-3/4" />
-              <Skeleton className="h-3 w-1/2" />
-            </div>
+
+            {busyMode === "analyze" ? (
+              <div className="grid gap-3 pt-1 sm:grid-cols-2">
+                {[0, 1].map((card) => (
+                  <div
+                    key={card}
+                    className="space-y-3 rounded-xl border border-border bg-background/60 p-4"
+                  >
+                    <Skeleton className="h-4 w-3/4 rounded-md" />
+                    <div className="space-y-2">
+                      <Skeleton className="h-9 w-full rounded-lg" />
+                      <Skeleton className="h-9 w-full rounded-lg" />
+                    </div>
+                  </div>
+                ))}
+              </div>
+            ) : (
+              <div className="grid gap-3 pt-1 lg:grid-cols-[200px_1fr]">
+                <div className="hidden space-y-2 rounded-xl border border-border bg-background/60 p-3 lg:block">
+                  <Skeleton className="h-5 w-28 rounded-md" />
+                  <Skeleton className="h-5 w-24 rounded-md" />
+                  <Skeleton className="h-5 w-32 rounded-md" />
+                  <Skeleton className="h-5 w-28 rounded-md" />
+                </div>
+                <div className="space-y-2.5 rounded-xl border border-border bg-background/60 p-4">
+                  <Skeleton className="h-4 w-44 rounded-md" />
+                  <Skeleton className="h-3 w-full rounded-md" />
+                  <Skeleton className="h-3 w-5/6 rounded-md" />
+                  <Skeleton className="h-3 w-3/4 rounded-md" />
+                </div>
+              </div>
+            )}
           </CardContent>
         </Card>
       )}

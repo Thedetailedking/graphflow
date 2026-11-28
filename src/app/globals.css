@@ -228,26 +228,27 @@ html.light textarea::placeholder {
 }
 
 .animate-route-bar {
-  animation: routeProgress 1.15s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+  animation: routeProgress 1.05s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+  box-shadow: 0 0 12px var(--primary);
 }
 
 .skeleton-shimmer {
   background: linear-gradient(
     90deg,
-    rgba(255, 255, 255, 0.045) 25%,
-    rgba(255, 255, 255, 0.11) 50%,
-    rgba(255, 255, 255, 0.045) 75%
+    rgba(255, 255, 255, 0.04) 20%,
+    rgba(255, 255, 255, 0.105) 50%,
+    rgba(255, 255, 255, 0.04) 80%
   );
   background-size: 200% 100%;
-  animation: skeletonSweep 1.6s ease-in-out infinite;
+  animation: skeletonSweep 1.5s ease-in-out infinite;
 }
 
 html.light .skeleton-shimmer {
   background: linear-gradient(
     90deg,
-    rgba(12, 18, 14, 0.07) 25%,
-    rgba(12, 18, 14, 0.15) 50%,
-    rgba(12, 18, 14, 0.07) 75%
+    rgba(12, 18, 14, 0.06) 20%,
+    rgba(12, 18, 14, 0.14) 50%,
+    rgba(12, 18, 14, 0.06) 80%
   );
   background-size: 200% 100%;
 }
