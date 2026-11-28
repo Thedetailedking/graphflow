@@ -164,19 +164,25 @@ export async function syncUserProfileAndLead(params: {
   email: string;
   phone?: string;
   source?: string;
+  preserveExistingName?: boolean;
 }): Promise<UserProfileRecord | null> {
   const admin = getInsForgeAdminClient();
   const normalizedEmail = params.email.trim().toLowerCase();
-  const normalizedName =
+  const providedName =
     params.fullName.trim() || normalizedEmail.split("@")[0] || "Builder";
   const normalizedPhone = (params.phone ?? "").trim();
 
   let profile: UserProfileRecord | null = null;
+  let effectiveName = providedName;
 
   if (params.userId) {
     const existing = await getUserProfileById(params.userId);
     const mergedPhone = normalizedPhone || existing?.phone || "";
-    const mergedName = normalizedName || existing?.full_name || "Builder";
+    const mergedName =
+      params.preserveExistingName && existing?.full_name?.trim()
+        ? existing.full_name.trim()
+        : providedName || existing?.full_name || "Builder";
+    effectiveName = mergedName;
 
     const { data } = await admin.database
       .from("user_profiles")
@@ -200,10 +206,10 @@ export async function syncUserProfileAndLead(params: {
     }
   }
 
-  // Keep public.leads cleanly synced without duplicates
+  // Keep public.leads cleanly synced without duplicates or name clobbering
   const { data: existingLead } = await admin.database
     .from("leads")
-    .select("id, phone")
+    .select("id, full_name, phone")
     .ilike("email", normalizedEmail)
     .maybeSingle();
 
@@ -214,12 +220,20 @@ export async function syncUserProfileAndLead(params: {
       : "") ||
     "pending";
 
+  const leadName =
+    params.preserveExistingName &&
+    existingLead &&
+    typeof existingLead.full_name === "string" &&
+    existingLead.full_name.trim()
+      ? existingLead.full_name.trim()
+      : effectiveName;
+
   if (existingLead?.id) {
     await admin.database
       .from("leads")
       .update({
         ...(params.userId ? { user_id: params.userId } : {}),
-        full_name: normalizedName,
+        full_name: leadName,
         phone: effectivePhone,
       })
       .eq("id", existingLead.id);
@@ -227,7 +241,7 @@ export async function syncUserProfileAndLead(params: {
     await admin.database.from("leads").insert([
       {
         ...(params.userId ? { user_id: params.userId } : {}),
-        full_name: normalizedName,
+        full_name: leadName,
         email: normalizedEmail,
         phone: effectivePhone,
         source: params.source ?? "account-signup",

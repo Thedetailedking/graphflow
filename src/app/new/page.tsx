@@ -24,6 +24,8 @@ export default async function NewProjectPage() {
   return (
     <AppShell userName={fullName} userEmail={session.user.email}>
       <NewProjectClient
+        initialFullName={fullName}
+        onboardingCompleted={Boolean(session.profile?.onboarding_completed)}
         defaultBuilderProfile={session.profile?.builder_profile ?? "first-time"}
         defaultAgentTargets={
           session.profile?.default_agent_targets ?? ["t3-code", "codex"]

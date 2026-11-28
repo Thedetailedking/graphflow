@@ -173,6 +173,38 @@ html.light textarea::placeholder {
   }
 }
 
+@keyframes pageEnter {
+  0% {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes skeletonSweep {
+  0% {
+    background-position: 200% 0;
+  }
+  100% {
+    background-position: -200% 0;
+  }
+}
+
+@keyframes routeProgress {
+  0% {
+    transform: translateX(-100%);
+  }
+  50% {
+    transform: translateX(15%);
+  }
+  100% {
+    transform: translateX(120%);
+  }
+}
+
 @keyframes subtlePulse {
   0%,
   100% {
@@ -188,7 +220,36 @@ html.light textarea::placeholder {
 }
 
 .animate-step-in {
-  animation: stepFadeIn 0.22s cubic-bezier(0.22, 1, 0.36, 1) both;
+  animation: stepFadeIn 0.24s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.animate-page-enter {
+  animation: pageEnter 0.28s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.animate-route-bar {
+  animation: routeProgress 1.15s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+}
+
+.skeleton-shimmer {
+  background: linear-gradient(
+    90deg,
+    rgba(255, 255, 255, 0.045) 25%,
+    rgba(255, 255, 255, 0.11) 50%,
+    rgba(255, 255, 255, 0.045) 75%
+  );
+  background-size: 200% 100%;
+  animation: skeletonSweep 1.6s ease-in-out infinite;
+}
+
+html.light .skeleton-shimmer {
+  background: linear-gradient(
+    90deg,
+    rgba(12, 18, 14, 0.07) 25%,
+    rgba(12, 18, 14, 0.15) 50%,
+    rgba(12, 18, 14, 0.07) 75%
+  );
+  background-size: 200% 100%;
 }
 
 .animate-soft-pulse {
@@ -238,6 +299,9 @@ html.light .interactive-card:hover {
 @media (prefers-reduced-motion: reduce) {
   .animate-blur-in,
   .animate-step-in,
+  .animate-page-enter,
+  .animate-route-bar,
+  .skeleton-shimmer,
   .animate-soft-pulse {
     animation: none !important;
   }

@@ -58,22 +58,23 @@ export function SignUpClient() {
 
       if (!response.ok) {
         setErrorMessage(data.error ?? "Could not create your account.");
+        setIsBusy(false);
         return;
       }
 
       if (data.needsVerification) {
         setStep("verify");
+        setIsBusy(false);
         setStatusMessage(
           `We sent a 6-digit verification code to ${email.trim()}.`,
         );
         return;
       }
 
-      router.push("/dashboard");
+      router.push("/new");
       router.refresh();
     } catch {
       setErrorMessage("Network error. Please try again.");
-    } finally {
       setIsBusy(false);
     }
   }
@@ -102,14 +103,14 @@ export function SignUpClient() {
 
       if (!response.ok) {
         setErrorMessage(data.error ?? "Invalid verification code.");
+        setIsBusy(false);
         return;
       }
 
-      router.push("/dashboard");
+      router.push("/new");
       router.refresh();
     } catch {
       setErrorMessage("Network error while verifying code.");
-    } finally {
       setIsBusy(false);
     }
   }

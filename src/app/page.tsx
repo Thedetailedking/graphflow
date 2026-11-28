@@ -28,9 +28,14 @@ export default async function HomePage() {
             <div className="flex items-center gap-2">
               <ThemeToggle />
               {isSignedIn ? (
-                <Button asChild size="sm" className="h-9">
-                  <Link href="/dashboard">Open Dashboard</Link>
-                </Button>
+                <>
+                  <Button asChild variant="ghost" size="sm" className="h-9">
+                    <Link href="/dashboard">My Projects</Link>
+                  </Button>
+                  <Button asChild size="sm" className="h-9">
+                    <Link href="/new">New Setup</Link>
+                  </Button>
+                </>
               ) : (
                 <>
                   <Button asChild variant="ghost" size="sm" className="h-9">
@@ -47,7 +52,7 @@ export default async function HomePage() {
 
         <main className="flex-1">
           <HeroLanding
-            primaryHref={isSignedIn ? "/dashboard" : "/sign-up"}
+            primaryHref={isSignedIn ? "/new" : "/sign-up"}
             demoHref="/demo"
           />
         </main>

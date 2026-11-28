@@ -60,6 +60,7 @@ export function SignInClient() {
 
       const data = (await response.json()) as {
         authenticated?: boolean;
+        onboardingCompleted?: boolean;
         needsVerification?: boolean;
         error?: string;
       };
@@ -68,20 +69,27 @@ export function SignInClient() {
         if (data.needsVerification) {
           setMode("verify");
           setCode("");
+          setIsBusy(false);
           setStatusMessage(
             `Your email (${email.trim()}) isn't verified yet. Enter your 6-digit code or resend a new one below.`,
           );
           return;
         }
         setErrorMessage(data.error ?? "Invalid email or password.");
+        setIsBusy(false);
         return;
       }
 
-      router.push(safeNext);
+      const target =
+        searchParams.get("next")
+          ? safeNext
+          : data.onboardingCompleted
+            ? "/dashboard"
+            : "/new";
+      router.push(target);
       router.refresh();
     } catch {
       setErrorMessage("Network error. Please try again.");
-    } finally {
       setIsBusy(false);
     }
   }

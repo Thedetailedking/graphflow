@@ -237,13 +237,19 @@ export function ProjectWorkspaceClient({
       {/* Top Breadcrumb + Primary Export CTA */}
       <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
         <div className="space-y-2">
-          <Link
-            href="/dashboard"
-            className="inline-flex items-center gap-1.5 text-xs text-muted-foreground transition-colors hover:text-foreground"
-          >
-            <ArrowLeft className="h-3.5 w-3.5" />
-            All Projects
-          </Link>
+          <div className="flex flex-wrap items-center gap-3">
+            <Link
+              href="/dashboard"
+              className="inline-flex items-center gap-1.5 text-xs text-muted-foreground transition-colors hover:text-foreground"
+            >
+              <ArrowLeft className="h-3.5 w-3.5" />
+              All Projects
+            </Link>
+            <span className="text-border">·</span>
+            <span className="font-mono text-xs uppercase tracking-widest text-primary">
+              04 · Workspace Ready
+            </span>
+          </div>
           <div className="flex flex-wrap items-center gap-2.5">
             <h1 className="text-2xl font-bold tracking-tight sm:text-3xl">
               {blueprint.project.name}

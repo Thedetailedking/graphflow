@@ -50,11 +50,14 @@ export async function GET(request: NextRequest) {
           : data.user.email.split("@")[0] || "Builder",
       email: data.user.email,
       source: "oauth-signup",
+      preserveExistingName: true,
     });
 
     const destination = needsPhoneCompletion(profile)
       ? "/complete-profile"
-      : "/dashboard";
+      : profile?.onboarding_completed
+        ? "/dashboard"
+        : "/new";
 
     const redirectResponse = NextResponse.redirect(
       new URL(destination, origin),

@@ -49,7 +49,7 @@ export function StepClarify({
       <div className="flex flex-col gap-4 sm:flex-row sm:flex-wrap sm:items-end sm:justify-between">
         <div className="space-y-2">
           <p className="font-mono text-xs uppercase tracking-widest text-primary">
-            Step 2 of 2 · Quick Decisions (Round {round.roundNumber} of 2)
+            03 · Quick Choices (Round {round.roundNumber} of 2)
           </p>
           <h1 className="text-2xl font-bold tracking-tight sm:text-3xl">
             Lock in the missing details

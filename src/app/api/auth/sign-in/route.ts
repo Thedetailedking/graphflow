@@ -64,12 +64,14 @@ export async function POST(request: NextRequest) {
             : email.split("@")[0] || "Builder",
         email: data.user.email,
         source: "account-signin",
+        preserveExistingName: true,
       });
     }
 
     const finalResponse = NextResponse.json(
       {
         authenticated: true,
+        onboardingCompleted: Boolean(profile?.onboarding_completed),
         user: data.user,
         profile,
       },

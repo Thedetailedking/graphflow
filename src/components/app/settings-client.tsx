@@ -1,5 +1,6 @@
 "use client";
 
+import { useRouter } from "next/navigation";
 import { useState } from "react";
 import {
   Check,
@@ -44,6 +45,7 @@ export function SettingsClient({
   initialProfile,
   initialSavedKeys,
 }: SettingsClientProps) {
+  const router = useRouter();
   // Profile & preferences state
   const [fullName, setFullName] = useState(initialProfile.fullName);
   const [phone, setPhone] = useState(initialProfile.phone);
@@ -119,6 +121,7 @@ export function SettingsClient({
         throw new Error(data.error || "Could not save settings.");
       }
       setProfileNotice("Account & default preferences saved.");
+      router.refresh();
     } catch (err) {
       setProfileError(
         err instanceof Error ? err.message : "Could not save settings.",
