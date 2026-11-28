@@ -4,7 +4,10 @@ import {
   DEFAULT_REFRESH_TOKEN_COOKIE,
 } from "@insforge/sdk/ssr/middleware";
 import { NextResponse, type NextRequest } from "next/server";
-import { getInsForgeBaseUrl } from "@/lib/insforge/server";
+import {
+  getInsForgeAnonKey,
+  getInsForgeBaseUrl,
+} from "@/lib/insforge/server";
 
 export const runtime = "nodejs";
 
@@ -14,6 +17,7 @@ export async function POST(request: NextRequest) {
   try {
     const auth = createAuthActions({
       baseUrl: getInsForgeBaseUrl(),
+      anonKey: getInsForgeAnonKey(),
       requestCookies: request.cookies,
       responseCookies: response.cookies,
     });

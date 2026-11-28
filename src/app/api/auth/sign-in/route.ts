@@ -2,6 +2,7 @@ import { createAuthActions } from "@insforge/sdk/ssr";
 import { NextResponse, type NextRequest } from "next/server";
 import { z } from "zod";
 import {
+  getInsForgeAnonKey,
   getInsForgeBaseUrl,
   getUserProfileById,
   syncUserProfileAndLead,
@@ -34,6 +35,7 @@ export async function POST(request: NextRequest) {
 
     const auth = createAuthActions({
       baseUrl: getInsForgeBaseUrl(),
+      anonKey: getInsForgeAnonKey(),
       requestCookies: request.cookies,
       responseCookies: cookieCarrier.cookies,
     });

@@ -50,6 +50,31 @@ export function getInsForgeBaseUrl(): string {
   return url;
 }
 
+export function getInsForgeAnonKey(): string {
+  const anonKey = (
+    process.env.NEXT_PUBLIC_INSFORGE_ANON_KEY ??
+    process.env.INSFORGE_ANON_KEY ??
+    ""
+  ).trim();
+  if (!anonKey) {
+    throw new Error("NEXT_PUBLIC_INSFORGE_ANON_KEY is not configured.");
+  }
+  return anonKey;
+}
+
+export function getRequestOrigin(request: Request): string {
+  const forwardedHost = request.headers
+    .get("x-forwarded-host")
+    ?.split(",")[0]
+    ?.trim();
+  const forwardedProto =
+    request.headers.get("x-forwarded-proto")?.split(",")[0]?.trim() || "https";
+  if (forwardedHost) {
+    return `${forwardedProto}://${forwardedHost}`;
+  }
+  return new URL(request.url).origin;
+}
+
 export function getInsForgeAdminClient() {
   const baseUrl = getInsForgeBaseUrl();
   const apiKey = (process.env.INSFORGE_API_KEY ?? "").trim();
@@ -61,9 +86,11 @@ export function getInsForgeAdminClient() {
 
 export async function getInsForgeServerClient() {
   const baseUrl = getInsForgeBaseUrl();
+  const anonKey = getInsForgeAnonKey();
   const cookieStore = await cookies();
   return createServerClient({
     baseUrl,
+    anonKey,
     cookies: cookieStore,
   });
 }

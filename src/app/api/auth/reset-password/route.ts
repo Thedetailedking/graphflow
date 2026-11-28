@@ -1,7 +1,10 @@
 import { createClient } from "@insforge/sdk";
 import { NextResponse } from "next/server";
 import { z } from "zod";
-import { getInsForgeBaseUrl } from "@/lib/insforge/server";
+import {
+  getInsForgeAnonKey,
+  getInsForgeBaseUrl,
+} from "@/lib/insforge/server";
 
 export const runtime = "nodejs";
 
@@ -34,7 +37,10 @@ export async function POST(request: Request) {
     }
 
     const { email, code, newPassword } = parsed.data;
-    const client = createClient({ baseUrl: getInsForgeBaseUrl() });
+    const client = createClient({
+      baseUrl: getInsForgeBaseUrl(),
+      anonKey: getInsForgeAnonKey(),
+    });
 
     const { data: exchangeData, error: exchangeError } =
       await client.auth.exchangeResetPasswordToken({

@@ -26,15 +26,21 @@ export async function middleware(request: NextRequest) {
     process.env.INSFORGE_BASE_URL ??
     ""
   ).trim();
+  const anonKey = (
+    process.env.NEXT_PUBLIC_INSFORGE_ANON_KEY ??
+    process.env.INSFORGE_ANON_KEY ??
+    ""
+  ).trim();
 
   let hasActiveSession =
     Boolean(request.cookies.get(DEFAULT_ACCESS_TOKEN_COOKIE)?.value) ||
     Boolean(request.cookies.get(DEFAULT_REFRESH_TOKEN_COOKIE)?.value);
 
-  if (baseUrl && hasActiveSession) {
+  if (baseUrl && anonKey && hasActiveSession) {
     try {
       const updated = await updateSession({
         baseUrl,
+        anonKey,
         requestCookies: request.cookies,
         responseCookies: response.cookies,
       });

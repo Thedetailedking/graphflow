@@ -1,7 +1,9 @@
 import { createAuthActions } from "@insforge/sdk/ssr";
 import { NextResponse, type NextRequest } from "next/server";
 import {
+  getInsForgeAnonKey,
   getInsForgeBaseUrl,
+  getRequestOrigin,
   needsPhoneCompletion,
   syncUserProfileAndLead,
 } from "@/lib/insforge/server";
@@ -11,13 +13,14 @@ export const runtime = "nodejs";
 const OAUTH_VERIFIER_COOKIE = "gf_oauth_verifier";
 
 export async function GET(request: NextRequest) {
+  const origin = getRequestOrigin(request);
   const code =
     request.nextUrl.searchParams.get("insforge_code") ??
     request.nextUrl.searchParams.get("code");
 
   if (!code) {
     return NextResponse.redirect(
-      new URL("/sign-in?error=missing_oauth_code", request.url),
+      new URL("/sign-in?error=missing_oauth_code", origin),
     );
   }
 
@@ -27,6 +30,7 @@ export async function GET(request: NextRequest) {
 
     const auth = createAuthActions({
       baseUrl: getInsForgeBaseUrl(),
+      anonKey: getInsForgeAnonKey(),
       requestCookies: request.cookies,
       responseCookies: cookieCarrier.cookies,
     });
@@ -34,7 +38,7 @@ export async function GET(request: NextRequest) {
     const { data, error } = await auth.exchangeOAuthCode(code, codeVerifier);
     if (error || !data?.user) {
       return NextResponse.redirect(
-        new URL("/sign-in?error=oauth_exchange_failed", request.url),
+        new URL("/sign-in?error=oauth_exchange_failed", origin),
       );
     }
 
@@ -53,7 +57,7 @@ export async function GET(request: NextRequest) {
       : "/dashboard";
 
     const redirectResponse = NextResponse.redirect(
-      new URL(destination, request.url),
+      new URL(destination, origin),
     );
 
     for (const cookie of cookieCarrier.cookies.getAll()) {
@@ -64,7 +68,7 @@ export async function GET(request: NextRequest) {
     return redirectResponse;
   } catch {
     return NextResponse.redirect(
-      new URL("/sign-in?error=oauth_callback_error", request.url),
+      new URL("/sign-in?error=oauth_callback_error", origin),
     );
   }
 }
