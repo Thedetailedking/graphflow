@@ -1,0 +1,203 @@
+@import "tailwindcss";
+
+:root {
+  --background: #09090b;
+  --foreground: #f4f3f1;
+  --card: #111113;
+  --card-elevated: #161619;
+  --card-foreground: #f4f3f1;
+  --popover: #111113;
+  --popover-foreground: #f4f3f1;
+  --primary: #4ea87e;
+  --primary-hover: #5bb88c;
+  --primary-foreground: #05140d;
+  --secondary: #1a1a1e;
+  --secondary-foreground: #f4f3f1;
+  --muted: #18181b;
+  --muted-foreground: #9e9d99;
+  --accent: rgba(78, 168, 126, 0.12);
+  --accent-foreground: #86d9b1;
+  --destructive: #ef4444;
+  --destructive-foreground: #faf9f5;
+  --border: rgba(255, 255, 255, 0.09);
+  --border-strong: rgba(255, 255, 255, 0.16);
+  --input: rgba(255, 255, 255, 0.12);
+  --ring: rgba(78, 168, 126, 0.5);
+  --grid-line: rgba(255, 255, 255, 0.032);
+  --ambient-glow: rgba(78, 168, 126, 0.11);
+  --radius: 0.75rem;
+}
+
+html.light {
+  --background: #fafaf8;
+  --foreground: #121211;
+  --card: #ffffff;
+  --card-elevated: #f5f5f2;
+  --card-foreground: #121211;
+  --popover: #ffffff;
+  --popover-foreground: #121211;
+  --primary: #2f855a;
+  --primary-hover: #276749;
+  --primary-foreground: #f7faf8;
+  --secondary: #f1f2ef;
+  --secondary-foreground: #121211;
+  --muted: #f1f2ef;
+  --muted-foreground: #5c5c58;
+  --accent: rgba(47, 133, 90, 0.1);
+  --accent-foreground: #22543d;
+  --destructive: #dc2626;
+  --destructive-foreground: #ffffff;
+  --border: rgba(18, 18, 17, 0.1);
+  --border-strong: rgba(18, 18, 17, 0.18);
+  --input: rgba(18, 18, 17, 0.14);
+  --ring: rgba(47, 133, 90, 0.45);
+  --grid-line: rgba(18, 18, 17, 0.04);
+  --ambient-glow: rgba(47, 133, 90, 0.08);
+}
+
+@theme inline {
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-destructive: var(--destructive);
+  --color-destructive-foreground: var(--destructive-foreground);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+  --font-sans: var(--font-geist-sans), ui-sans-serif, system-ui, sans-serif;
+  --font-mono: var(--font-geist-mono), ui-monospace, SFMono-Regular, monospace;
+  --radius-sm: calc(var(--radius) - 4px);
+  --radius-md: calc(var(--radius) - 2px);
+  --radius-lg: var(--radius);
+}
+
+* {
+  border-color: var(--border);
+}
+
+body {
+  background-color: var(--background);
+  color: var(--foreground);
+  font-family: var(--font-sans);
+  overflow-x: hidden;
+}
+
+/* Subtle architectural grid inspired by FableAI */
+.bg-architectural-grid {
+  background-image:
+    linear-gradient(to right, var(--grid-line) 1px, transparent 1px),
+    linear-gradient(to bottom, var(--grid-line) 1px, transparent 1px);
+  background-size: 48px 48px;
+}
+
+/* Soft botanical green ambient radial glow */
+.bg-ambient-glow {
+  background: radial-gradient(
+    650px circle at 50% -10%,
+    var(--ambient-glow),
+    transparent 70%
+  );
+}
+
+/* Editorial blur-to-sharp reveal (FableAI / AIHero feel) */
+@keyframes blurReveal {
+  0% {
+    opacity: 0;
+    filter: blur(8px);
+    transform: translateY(10px);
+  }
+  100% {
+    opacity: 1;
+    filter: blur(0);
+    transform: translateY(0);
+  }
+}
+
+@keyframes stepFadeIn {
+  0% {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes subtlePulse {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.45;
+  }
+}
+
+.animate-blur-in {
+  animation: blurReveal 0.65s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.animate-step-in {
+  animation: stepFadeIn 0.35s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.animate-soft-pulse {
+  animation: subtlePulse 2.4s ease-in-out infinite;
+}
+
+.delay-75 {
+  animation-delay: 75ms;
+}
+.delay-150 {
+  animation-delay: 150ms;
+}
+.delay-225 {
+  animation-delay: 225ms;
+}
+.delay-300 {
+  animation-delay: 300ms;
+}
+
+/* Interactive card polish: gentle lift + top sheen + hairline brightening */
+.interactive-card {
+  transition:
+    transform 220ms cubic-bezier(0.22, 1, 0.36, 1),
+    border-color 220ms ease,
+    background-color 220ms ease,
+    box-shadow 220ms ease;
+}
+
+.interactive-card:hover {
+  transform: translateY(-2px);
+  border-color: var(--border-strong);
+  box-shadow: 0 12px 32px -16px rgba(0, 0, 0, 0.45);
+}
+
+.interactive-card-selected {
+  border-color: var(--primary) !important;
+  background-color: var(--accent);
+  box-shadow: 0 0 0 1px var(--ring);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-blur-in,
+  .animate-step-in,
+  .animate-soft-pulse {
+    animation: none !important;
+  }
+  .interactive-card:hover {
+    transform: none !important;
+  }
+}

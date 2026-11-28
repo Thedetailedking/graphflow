@@ -1,0 +1,169 @@
+import {
+  AGENT_TARGETS,
+  BUILDER_PROFILES,
+  STACK_PRESET_LIST,
+  type AgentTargetId,
+  type BuilderProfileId,
+  type ProjectBlueprint,
+} from "@/domain";
+
+export interface ClarificationAnswer {
+  questionId: string;
+  topic: string;
+  question: string;
+  selectedOptionLabel: string;
+  customAnswer?: string;
+}
+
+function formatStackPresetsReference(): string {
+  return STACK_PRESET_LIST.filter((p) => p.id !== "custom")
+    .map(
+      (p) =>
+        `- ${p.id}: ${p.name} (hasUi=${p.hasUi}) — ${p.bestFor}`,
+    )
+    .join("\n");
+}
+
+function formatAnswers(answers: readonly ClarificationAnswer[]): string {
+  if (answers.length === 0) {
+    return "No prior clarification answers yet.";
+  }
+  return answers
+    .map((a) => {
+      const choice = a.customAnswer?.trim()
+        ? `${a.selectedOptionLabel} (Custom: ${a.customAnswer.trim()})`
+        : a.selectedOptionLabel;
+      return `- [${a.topic}] ${a.question} => ${choice}`;
+    })
+    .join("\n");
+}
+
+export function buildAnalyzeSpecPrompt(params: {
+  specText: string;
+  builderProfile: BuilderProfileId;
+  agentTargets: readonly AgentTargetId[];
+  roundNumber: 1 | 2;
+  previousAnswers?: readonly ClarificationAnswer[];
+}): { system: string; prompt: string } {
+  const profile = BUILDER_PROFILES[params.builderProfile];
+  const targets = params.agentTargets
+    .map((id) => AGENT_TARGETS[id].name)
+    .join(", ");
+
+  const toneDirective =
+    params.builderProfile === "first-time"
+      ? "Write every question, option description, and whyItMatters sentence in warm, plain everyday English with zero unexplained technical jargon."
+      : params.builderProfile === "intermediate"
+        ? "Write clear plain-English explanations paired with standard engineering terms and practical trade-offs."
+        : "Be concise and high-signal; focus strictly on unresolved architectural, scope, or edge-case trade-offs.";
+
+  const system = `You are a Principal Software Architect designing a customized Graph Engineering AI development workflow.
+Your job is to inspect a user's project specification, separate observable/stated facts from assumptions and unknowns, and identify ONLY the genuinely missing product or technical decisions needed to produce a complete, coherent ProjectBlueprint.
+
+Rules:
+- Ask at most 4–6 high-impact questions in Round 1, and at most 3 follow-up questions in Round 2 (return an empty questions array if everything important is already clear).
+- NEVER ask about something the specification already explicitly decided. List already-decided items under detectedDecisions.
+- Every question must be formatted as a clickable choice card with 2–4 concrete options and EXACTLY ONE option marked recommended: true.
+- For unspecified web apps, recommend beginner-friendly, AI-friendly, generous-free-tier stacks (Next.js + TypeScript + Tailwind/shadcn + Supabase). If the spec mentions InsForge, Python/FastAPI, Expo, Go, or another stack, honor it cleanly.
+- ${toneDirective}
+
+Curated stack presets for reference:
+${formatStackPresetsReference()}`;
+
+  const prompt = `Builder Profile: ${profile.label}
+Target Coding Agents: ${targets}
+Clarification Round: ${params.roundNumber} of 2
+
+Previous Clarification Answers:
+${formatAnswers(params.previousAnswers ?? [])}
+
+Project Specification:
+"""
+${params.specText}
+"""
+
+Analyze the specification and produce the ClarificationRound JSON.`;
+
+  return { system, prompt };
+}
+
+export function buildGenerateBlueprintPrompt(params: {
+  specText: string;
+  builderProfile: BuilderProfileId;
+  agentTargets: readonly AgentTargetId[];
+  clarificationAnswers: readonly ClarificationAnswer[];
+}): { system: string; prompt: string } {
+  const profile = BUILDER_PROFILES[params.builderProfile];
+  const targets = params.agentTargets
+    .map((id) => `${id} (${AGENT_TARGETS[id].name})`)
+    .join(", ");
+
+  const system = `You are a Principal Software Architect producing ONE canonical, internally consistent ProjectBlueprint JSON.
+Deterministic templates will render AGENTS.md, START-HERE.md, context/*, and .agents/skills/* directly from your JSON—so every field must agree with every other field.
+
+DYNAMIC DEPTH RULE (CRITICAL):
+- Scale the richness and length of your ProjectBlueprint dynamically to match the complexity of the user's specification!
+- NEVER truncate, flatten, or discard concrete requirements, domain rules, user roles, entities, workflows, or phases from a detailed PRD just to be brief.
+- Capture EVERY concrete business rule in project.businessRules, separate stated facts from recommended defaults in project.assumptionsAndUnknowns, include concrete edgeCases and testable acceptanceChecks on EVERY workflow in project.coreWorkflows, and create as many richly detailed buildPlan.phases (with dependsOn, deliverables, and acceptanceChecks) as the project genuinely warrants.
+- Populate workflowConfig.sharedContentionPaths (exact files/modules in THIS project where parallel agents would conflict) and 4–8 project-specific workflowConfig.domainRiskChecks (exact domain failure modes + verification checks for THIS app, e.g., tenant leakage, webhook replay, money rounding, offline conflict, long-text overflow) so the generated /graph, /architect, and /review skills are custom-built for this exact domain.
+
+Strict consistency rules:
+1. schemaVersion MUST be "1.0".
+2. project.slug MUST be lowercase kebab-case matching /^[a-z0-9]+(?:-[a-z0-9]+)*$/.
+3. builderProfile MUST be "${params.builderProfile}".
+4. agentTargets MUST be exactly ${JSON.stringify(params.agentTargets)}.
+5. Stack consistency: If the user chose InsForge, NEVER mention Supabase anywhere. If they chose Supabase, NEVER mention InsForge anywhere. Match packages, verificationCommands, gitignoreExtras, and codeStandards to the chosen language/framework.
+6. Architecture depth:
+   - Populate architecture.architecturalStyle, architecture.folderStructure tailored to the framework, and architecture.workspaceAndAuthModel explicitly addressing role/tenant/workspace scope.
+   - Populate externalIntegrations with explicit project-owned adapterBoundary paths whenever billing, email, SMS, storage, or AI providers are involved.
+7. UI consistency:
+   - If the project has a user interface (web app, mobile app, desktop UI), set stack.hasUi = true and populate the full ui object.
+   - If the project is a headless API, CLI, or worker with no UI, set stack.hasUi = false and OMIT the ui field completely.
+8. Build Plan Phase 1 MUST include scaffolding the initial application code and running the initial zero-credit Graphify AST index once source files exist.
+9. workflowConfig MUST set:
+   - graphifyMode: "ast-zero-credit"
+   - requireAntiFalsificationAudit: true
+   - companionSkills MUST include both:
+     * id "graphify" (installCommand: "npx skills add safishamsi/graphify", required: true)
+     * id "ponytail" (installCommand: "npx skills add DietrichGebert/ponytail", required: true)
+     plus any stack-specific companion skills if helpful.
+10. Tailor clarity of overview, buildPlan, and codeStandards to the Builder Profile: ${profile.label}.`;
+
+  const prompt = `Builder Profile: ${profile.label}
+Target Coding Agents: ${targets}
+
+Clarification Decisions:
+${formatAnswers(params.clarificationAnswers)}
+
+Project Specification:
+"""
+${params.specText}
+"""
+
+Synthesize the complete, dynamically scaled, internally consistent ProjectBlueprint JSON.`;
+
+  return { system, prompt };
+}
+
+export function buildQuickTweakPrompt(params: {
+  currentBlueprint: ProjectBlueprint;
+  tweakRequest: string;
+}): { system: string; prompt: string } {
+  const system = `You are updating an existing canonical ProjectBlueprint JSON in response to a targeted Quick-Tweak request.
+Apply the user's requested change cleanly across ALL dependent sections (including stack, architecture, buildPlan, codeStandards, workflowConfig.sharedContentionPaths, and workflowConfig.domainRiskChecks) without losing or truncating any existing rich domain details.
+
+For example:
+- If the user asks to switch database/auth from Supabase to InsForge, update stack.presetId, stack.database, stack.auth, stack.packages, architecture, workflowConfig.sharedContentionPaths, and codeStandards consistently, removing all Supabase references.
+- If the user asks to add a billing integration (e.g., Paystack or Stripe), update stack.additionalServices, stack.packages, architecture.externalIntegrations, architecture.securityInvariants, workflowConfig.domainRiskChecks, and buildPlan.phases consistently.
+- Preserve schemaVersion ("1.0"), builderProfile, agentTargets, compulsory companionSkills (graphify + ponytail), and stack.hasUi / ui consistency unless the tweak explicitly changes them.`;
+
+  const prompt = `Current ProjectBlueprint JSON:
+${JSON.stringify(params.currentBlueprint, null, 2)}
+
+User Quick-Tweak Request:
+"${params.tweakRequest}"
+
+Return the complete updated ProjectBlueprint JSON.`;
+
+  return { system, prompt };
+}

@@ -1,0 +1,265 @@
+import { MockLanguageModelV1 } from "ai/test";
+import JSZip from "jszip";
+import { describe, expect, it } from "vitest";
+import {
+  analyzeSpecification,
+  generateProjectBlueprint,
+  sanitizeAiError,
+  tweakProjectBlueprint,
+} from "@/ai";
+import { createBlueprintFromPreset, type ClarificationRound } from "@/domain";
+import { renderProjectBundle } from "@/engine";
+import { BundleExportError, packageBundleAsZip } from "@/export";
+import {
+  extractSpecFromBuffer,
+  MAX_SPEC_FILE_BYTES,
+  SAMPLE_SPECS,
+  SpecIngestionError,
+} from "@/ingest";
+
+function createJsonMockModel(payload: unknown): MockLanguageModelV1 {
+  return new MockLanguageModelV1({
+    defaultObjectGenerationMode: "json",
+    doGenerate: async () => ({
+      rawCall: { rawPrompt: null, rawSettings: {} },
+      finishReason: "stop",
+      usage: { promptTokens: 120, completionTokens: 240 },
+      text: JSON.stringify(payload),
+    }),
+  });
+}
+
+async function createMinimalDocxBuffer(paragraphText: string): Promise<Uint8Array> {
+  const zip = new JSZip();
+  zip.file(
+    "[Content_Types].xml",
+    `<?xml version="1.0" encoding="UTF-8"?>
+<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">
+  <Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>
+  <Default Extension="xml" ContentType="application/xml"/>
+  <Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/>
+</Types>`,
+  );
+  zip.file(
+    "_rels/.rels",
+    `<?xml version="1.0" encoding="UTF-8"?>
+<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">
+  <Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/>
+</Relationships>`,
+  );
+  zip.file(
+    "word/document.xml",
+    `<?xml version="1.0" encoding="UTF-8"?>
+<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">
+  <w:body>
+    <w:p><w:r><w:t>${paragraphText}</w:t></w:r></w:p>
+  </w:body>
+</w:document>`,
+  );
+
+  return zip.generateAsync({ type: "uint8array" });
+}
+
+describe("Phase 3 — Spec Ingestion (.md, .txt, .docx, validation)", () => {
+  it("extracts and normalizes Markdown and plain text specs", async () => {
+    const raw = new TextEncoder().encode("# CareFlow\r\n\r\n\r\nBuild a clinic portal.\r\n");
+    const result = await extractSpecFromBuffer("careflow-prd.md", raw);
+
+    expect(result.extension).toBe(".md");
+    expect(result.text).toBe("# CareFlow\n\nBuild a clinic portal.");
+    expect(result.wordCount).toBe(6);
+  });
+
+  it("extracts readable text from a real .docx buffer via mammoth", async () => {
+    const docxBytes = await createMinimalDocxBuffer(
+      "Hospital management system specification for clinic scheduling.",
+    );
+    const result = await extractSpecFromBuffer("hospital-spec.docx", docxBytes);
+
+    expect(result.extension).toBe(".docx");
+    expect(result.text).toContain("Hospital management system specification");
+    expect(result.wordCount).toBe(7);
+  });
+
+  it("rejects unsupported extensions, oversized files, and empty files", async () => {
+    await expect(
+      extractSpecFromBuffer("diagram.png", new Uint8Array([1, 2, 3])),
+    ).rejects.toMatchObject({
+      name: "SpecIngestionError",
+      code: "UNSUPPORTED_FORMAT",
+    } satisfies Partial<SpecIngestionError>);
+
+    await expect(
+      extractSpecFromBuffer("huge.txt", new Uint8Array(MAX_SPEC_FILE_BYTES + 1)),
+    ).rejects.toMatchObject({
+      code: "FILE_TOO_LARGE",
+    });
+
+    await expect(
+      extractSpecFromBuffer("blank.md", new TextEncoder().encode("   \n\n  ")),
+    ).rejects.toMatchObject({
+      code: "EMPTY_CONTENT",
+    });
+  });
+
+  it("includes curated sample specs ready for 1-click test-drives", () => {
+    expect(SAMPLE_SPECS.length).toBeGreaterThanOrEqual(3);
+    for (const sample of SAMPLE_SPECS) {
+      expect(sample.specText.length).toBeGreaterThan(100);
+    }
+  });
+});
+
+describe("Phase 3 — ZIP Archive Packaging", () => {
+  it("packages a validated bundle into a ready-to-open <project-slug>/ ZIP", async () => {
+    const blueprint = createBlueprintFromPreset({
+      projectName: "CareFlow Clinic",
+      tagline: "Outpatient scheduling and intake",
+      overview: "Web portal for clinic staff",
+      presetId: "nextjs-supabase",
+      builderProfile: "first-time",
+      agentTargets: ["t3-code", "codex"],
+    });
+    const bundle = renderProjectBundle(blueprint);
+    const packaged = await packageBundleAsZip(bundle);
+
+    expect(packaged.fileName).toBe("careflow-clinic.zip");
+    expect(packaged.validation.valid).toBe(true);
+    expect(packaged.bytes.byteLength).toBeGreaterThan(1000);
+
+    const reopened = await JSZip.loadAsync(packaged.bytes);
+    expect(reopened.file("careflow-clinic/START-HERE.md")).not.toBeNull();
+    expect(reopened.file("careflow-clinic/AGENTS.md")).not.toBeNull();
+    expect(reopened.file("careflow-clinic/CLAUDE.md")).not.toBeNull();
+    expect(
+      reopened.file("careflow-clinic/.agents/skills/review/SKILL.md"),
+    ).not.toBeNull();
+    expect(
+      reopened.file("careflow-clinic/.claude/skills/review/SKILL.md"),
+    ).not.toBeNull();
+    expect(
+      reopened.file("careflow-clinic/.graph/runs/.gitkeep"),
+    ).not.toBeNull();
+  });
+
+  it("refuses to export an invalid bundle", async () => {
+    const blueprint = createBlueprintFromPreset({
+      projectName: "Broken Export",
+      tagline: "Invalid bundle check",
+      overview: "Tests export guard",
+      presetId: "nextjs-supabase",
+      builderProfile: "experienced",
+      agentTargets: ["t3-code"],
+    });
+    const bundle = renderProjectBundle(blueprint);
+    const broken = {
+      ...bundle,
+      files: bundle.files.filter((f) => f.path !== "CLAUDE.md"),
+    };
+
+    await expect(packageBundleAsZip(broken)).rejects.toBeInstanceOf(
+      BundleExportError,
+    );
+  });
+});
+
+describe("Phase 3 — Stateless BYOK AI Pipeline", () => {
+  it("runs analyzeSpecification and returns validated clickable clarification cards", async () => {
+    const mockRound: ClarificationRound = {
+      roundNumber: 1,
+      summary: "We identified your core clinic workflows and need 1 stack decision.",
+      detectedDecisions: ["Web application for receptionists, doctors, and admins"],
+      questions: [
+        {
+          id: "backend-choice",
+          topic: "Database & Login",
+          question: "Where should patient records and staff logins be stored?",
+          whyItMatters:
+            "Choosing an AI-friendly database with a free tier lets you build and launch without upfront hosting costs.",
+          options: [
+            {
+              id: "supabase",
+              label: "Supabase (Recommended)",
+              description: "PostgreSQL database + built-in Auth with generous free tier.",
+              recommended: true,
+            },
+            {
+              id: "insforge",
+              label: "InsForge",
+              description: "AI-native PostgreSQL + Auth backend platform.",
+              recommended: false,
+            },
+          ],
+          allowCustomInput: true,
+        },
+      ],
+    };
+
+    const result = await analyzeSpecification({
+      modelOverride: createJsonMockModel(mockRound),
+      specText: SAMPLE_SPECS[0]!.specText,
+      builderProfile: "first-time",
+      agentTargets: ["t3-code"],
+      roundNumber: 1,
+    });
+
+    expect(result.roundNumber).toBe(1);
+    expect(result.questions).toHaveLength(1);
+    expect(result.questions[0]?.options.filter((o) => o.recommended)).toHaveLength(1);
+  });
+
+  it("runs generateProjectBlueprint and tweakProjectBlueprint end-to-end with zero validation errors", async () => {
+    const supabaseSeed = createBlueprintFromPreset({
+      projectName: "CareFlow Clinic",
+      tagline: "Clinic scheduling portal",
+      overview: "Outpatient clinic platform on Supabase",
+      presetId: "nextjs-supabase",
+      builderProfile: "first-time",
+      agentTargets: ["t3-code"],
+    });
+
+    const generated = await generateProjectBlueprint({
+      modelOverride: createJsonMockModel(supabaseSeed),
+      specText: SAMPLE_SPECS[0]!.specText,
+      builderProfile: "first-time",
+      agentTargets: ["t3-code"],
+      clarificationAnswers: [],
+    });
+
+    expect(generated.validation.valid).toBe(true);
+    expect(generated.bundle.projectSlug).toBe("careflow-clinic");
+
+    const insforgeUpdated = createBlueprintFromPreset({
+      projectName: "CareFlow Clinic",
+      tagline: "Clinic scheduling portal",
+      overview: "Outpatient clinic platform on InsForge",
+      presetId: "nextjs-insforge",
+      builderProfile: "first-time",
+      agentTargets: ["t3-code"],
+    });
+
+    const tweaked = await tweakProjectBlueprint({
+      modelOverride: createJsonMockModel(insforgeUpdated),
+      currentBlueprint: generated.blueprint,
+      tweakRequest: "Switch auth and database from Supabase to InsForge",
+    });
+
+    expect(tweaked.validation.valid).toBe(true);
+    expect(tweaked.blueprint.stack.presetId).toBe("nextjs-insforge");
+    const archFile = tweaked.bundle.files.find(
+      (f) => f.path === "context/architecture.md",
+    );
+    expect(archFile?.content).toContain("InsForge");
+    expect(archFile?.content).not.toContain("Supabase");
+  });
+
+  it("sanitizes provider errors and redacts raw API keys", () => {
+    const secret = "AIzaSySecretKey123456789";
+    expect(
+      sanitizeAiError(new Error(`401 Unauthorized for key ${secret}`), secret),
+    ).not.toContain(secret);
+    expect(
+      sanitizeAiError(new Error("429 RESOURCE_EXHAUSTED quota exceeded")),
+    ).toContain("rate limit");
+  });
+});
