@@ -1,7 +1,10 @@
 import { redirect } from "next/navigation";
 import { AppShell } from "@/components/app/app-shell";
 import { NewProjectClient } from "@/components/app/new-project-client";
-import { getCurrentAuthSession } from "@/lib/insforge/server";
+import {
+  getCurrentAuthSession,
+  needsPhoneCompletion,
+} from "@/lib/insforge/server";
 import { listMaskedUserApiKeys } from "@/lib/insforge/vault";
 
 export default async function NewProjectPage() {
@@ -10,7 +13,7 @@ export default async function NewProjectPage() {
     redirect("/sign-in?next=/new");
   }
 
-  if (session.profile && !session.profile.phone.trim()) {
+  if (needsPhoneCompletion(session.profile)) {
     redirect("/complete-profile");
   }
 

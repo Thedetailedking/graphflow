@@ -2,6 +2,7 @@ import { createAuthActions } from "@insforge/sdk/ssr";
 import { NextResponse, type NextRequest } from "next/server";
 import {
   getInsForgeBaseUrl,
+  needsPhoneCompletion,
   syncUserProfileAndLead,
 } from "@/lib/insforge/server";
 
@@ -47,9 +48,9 @@ export async function GET(request: NextRequest) {
       source: "oauth-signup",
     });
 
-    const needsPhone =
-      !profile?.phone || profile.phone === "pending" || profile.phone.length < 7;
-    const destination = needsPhone ? "/complete-profile" : "/dashboard";
+    const destination = needsPhoneCompletion(profile)
+      ? "/complete-profile"
+      : "/dashboard";
 
     const redirectResponse = NextResponse.redirect(
       new URL(destination, request.url),

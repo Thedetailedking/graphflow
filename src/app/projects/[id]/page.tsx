@@ -3,7 +3,10 @@ import { AppShell } from "@/components/app/app-shell";
 import { ProjectWorkspaceClient } from "@/components/app/project-workspace-client";
 import { renderProjectBundle, validateGeneratedBundle } from "@/engine";
 import { getUserProjectById } from "@/lib/insforge/projects";
-import { getCurrentAuthSession } from "@/lib/insforge/server";
+import {
+  getCurrentAuthSession,
+  needsPhoneCompletion,
+} from "@/lib/insforge/server";
 import { listMaskedUserApiKeys } from "@/lib/insforge/vault";
 
 export default async function ProjectDetailPage({
@@ -15,6 +18,10 @@ export default async function ProjectDetailPage({
   const session = await getCurrentAuthSession();
   if (!session) {
     redirect(`/sign-in?next=/projects/${id}`);
+  }
+
+  if (needsPhoneCompletion(session.profile)) {
+    redirect("/complete-profile");
   }
 
   const [project, savedKeys] = await Promise.all([

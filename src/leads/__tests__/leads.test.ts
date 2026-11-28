@@ -1,4 +1,22 @@
-import { describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+const { mockRequireAuthSession } = vi.hoisted(() => ({
+  mockRequireAuthSession: vi.fn(),
+}));
+
+vi.mock("@/lib/insforge/server", () => {
+  class UnauthorizedError extends Error {
+    constructor(message = "Authentication required. Please sign in.") {
+      super(message);
+      this.name = "UnauthorizedError";
+    }
+  }
+  return {
+    UnauthorizedError,
+    requireAuthSession: mockRequireAuthSession,
+  };
+});
+
 import { POST as leadsPost } from "@/app/api/leads/route";
 import {
   leadSubmissionSchema,
@@ -6,6 +24,13 @@ import {
 } from "@/leads/lead-store";
 
 describe("Lead Capture Schema, Storage Adapter & Route Handler", () => {
+  beforeEach(() => {
+    mockRequireAuthSession.mockResolvedValue({
+      user: { id: "user-lead-1", email: "test@example.com" },
+      profile: null,
+    });
+  });
+
   it("validates and normalizes fullName, email, and phone digits", () => {
     const parsed = leadSubmissionSchema.parse({
       fullName: "  Adaobi Okafor ",
@@ -55,7 +80,23 @@ describe("Lead Capture Schema, Storage Adapter & Route Handler", () => {
     fetchSpy.mockRestore();
   });
 
-  it("POST /api/leads accepts valid leads and rejects invalid phone/email with 400", async () => {
+  it("POST /api/leads requires authentication and validates payloads", async () => {
+    const { UnauthorizedError } = await import("@/lib/insforge/server");
+    mockRequireAuthSession.mockRejectedValueOnce(new UnauthorizedError());
+
+    const unauthRes = await leadsPost(
+      new Request("http://localhost/api/leads", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          fullName: "Test User",
+          email: "test@example.com",
+          phone: "+1 555 234 5678",
+        }),
+      }),
+    );
+    expect(unauthRes.status).toBe(401);
+
     const badRes = await leadsPost(
       new Request("http://localhost/api/leads", {
         method: "POST",

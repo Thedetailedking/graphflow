@@ -1,6 +1,9 @@
 import { redirect } from "next/navigation";
 import { CompleteProfileClient } from "@/components/auth/complete-profile-client";
-import { getCurrentAuthSession } from "@/lib/insforge/server";
+import {
+  getCurrentAuthSession,
+  needsPhoneCompletion,
+} from "@/lib/insforge/server";
 
 export default async function CompleteProfilePage() {
   const session = await getCurrentAuthSession();
@@ -8,12 +11,7 @@ export default async function CompleteProfilePage() {
     redirect("/sign-in");
   }
 
-  const hasPhone =
-    Boolean(session.profile?.phone) &&
-    session.profile?.phone !== "pending" &&
-    (session.profile?.phone?.length ?? 0) >= 7;
-
-  if (hasPhone) {
+  if (!needsPhoneCompletion(session.profile)) {
     redirect("/dashboard");
   }
 

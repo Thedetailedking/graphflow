@@ -118,6 +118,19 @@ export async function requireAuthSession(): Promise<AuthSession> {
   return session;
 }
 
+/**
+ * Consistent server-side check for whether a signed-in user still needs to
+ * provide a valid phone number (e.g., first-time Google/GitHub OAuth users).
+ */
+export function needsPhoneCompletion(
+  profile: UserProfileRecord | null,
+): boolean {
+  if (!profile) return true;
+  const trimmed = profile.phone.trim();
+  if (!trimmed || trimmed.toLowerCase() === "pending") return true;
+  return trimmed.replace(/\D/g, "").length < 7;
+}
+
 export async function syncUserProfileAndLead(params: {
   userId?: string | null;
   fullName: string;

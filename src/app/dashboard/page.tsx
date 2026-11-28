@@ -2,7 +2,10 @@ import { redirect } from "next/navigation";
 import { AppShell } from "@/components/app/app-shell";
 import { DashboardClient } from "@/components/app/dashboard-client";
 import { listUserProjects } from "@/lib/insforge/projects";
-import { getCurrentAuthSession } from "@/lib/insforge/server";
+import {
+  getCurrentAuthSession,
+  needsPhoneCompletion,
+} from "@/lib/insforge/server";
 import { listMaskedUserApiKeys } from "@/lib/insforge/vault";
 
 export default async function DashboardPage() {
@@ -11,7 +14,7 @@ export default async function DashboardPage() {
     redirect("/sign-in?next=/dashboard");
   }
 
-  if (session.profile && !session.profile.phone.trim()) {
+  if (needsPhoneCompletion(session.profile)) {
     redirect("/complete-profile");
   }
 
