@@ -45,11 +45,11 @@ export function StepClarify({
   const canRunRoundTwo = round.roundNumber === 1 && round.questions.length > 0;
 
   return (
-    <div className="animate-step-in mx-auto max-w-4xl space-y-7 px-4 py-8 sm:space-y-8 sm:px-8 sm:py-10">
+    <div className="animate-step-in mx-auto max-w-4xl space-y-7 sm:space-y-8">
       <div className="flex flex-col gap-4 sm:flex-row sm:flex-wrap sm:items-end sm:justify-between">
         <div className="space-y-2">
           <p className="font-mono text-xs uppercase tracking-widest text-primary">
-            03 · Quick Decisions (Round {round.roundNumber} of 2)
+            Step 2 of 2 · Quick Decisions (Round {round.roundNumber} of 2)
           </p>
           <h1 className="text-2xl font-bold tracking-tight sm:text-3xl">
             Lock in the missing details

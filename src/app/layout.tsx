@@ -18,6 +18,8 @@ export const metadata: Metadata = {
     "Transform any project specification into a customized, interconnected Graph Engineering development setup ready for T3 Code, Codex, Antigravity, or Claude Code.",
 };
 
+const THEME_INIT_SCRIPT = `(function(){try{if(localStorage.getItem("graphflow:theme")==="light"){document.documentElement.classList.add("light")}else{document.documentElement.classList.remove("light")}}catch(e){}})();`;
+
 export default function RootLayout({
   children,
 }: Readonly<{
@@ -29,6 +31,9 @@ export default function RootLayout({
       className={`${geistSans.variable} ${geistMono.variable} dark`}
       suppressHydrationWarning
     >
+      <head>
+        <script dangerouslySetInnerHTML={{ __html: THEME_INIT_SCRIPT }} />
+      </head>
       <body className="min-h-screen bg-background text-foreground antialiased selection:bg-primary/25 selection:text-foreground">
         {children}
       </body>
