@@ -1,6 +1,23 @@
 import { MockLanguageModelV1 } from "ai/test";
 import JSZip from "jszip";
-import { describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+const { mockRequireAuthSession } = vi.hoisted(() => ({
+  mockRequireAuthSession: vi.fn(),
+}));
+
+vi.mock("@/lib/insforge/server", async () => {
+  class UnauthorizedError extends Error {
+    constructor(message = "Authentication required. Please sign in.") {
+      super(message);
+      this.name = "UnauthorizedError";
+    }
+  }
+  return {
+    UnauthorizedError,
+    requireAuthSession: mockRequireAuthSession,
+  };
+});
 import {
   analyzeSpecification,
   generateProjectBlueprint,
@@ -291,6 +308,66 @@ describe("Phase 5 — End-to-End Benchmark Spec Evals & ZIP Verification", () =>
 });
 
 describe("Phase 5 — Stateless Route Handler HTTP Integration Tests", () => {
+  beforeEach(() => {
+    mockRequireAuthSession.mockResolvedValue({
+      user: { id: "user-test-1", email: "builder@example.com" },
+      profile: null,
+    });
+  });
+
+  it("blocks unauthenticated callers on all generator API routes with HTTP 401", async () => {
+    const { UnauthorizedError } = await import("@/lib/insforge/server");
+    mockRequireAuthSession.mockRejectedValue(new UnauthorizedError());
+
+    const form = new FormData();
+    expect(
+      (
+        await ingestPost(
+          new Request("http://localhost/api/ingest", {
+            method: "POST",
+            body: form,
+          }),
+        )
+      ).status,
+    ).toBe(401);
+
+    expect(
+      (
+        await analyzePost(
+          new Request("http://localhost/api/analyze", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({}),
+          }),
+        )
+      ).status,
+    ).toBe(401);
+
+    expect(
+      (
+        await generatePost(
+          new Request("http://localhost/api/generate", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({}),
+          }),
+        )
+      ).status,
+    ).toBe(401);
+
+    expect(
+      (
+        await tweakPost(
+          new Request("http://localhost/api/tweak", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({}),
+          }),
+        )
+      ).status,
+    ).toBe(401);
+  });
+
   it("POST /api/ingest extracts uploaded .md files and rejects missing files", async () => {
     const emptyForm = new FormData();
     const badRes = await ingestPost(

@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import {
   ArrowRight,
   CheckCircle2,
@@ -13,8 +14,10 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 
 interface HeroLandingProps {
-  onStart: () => void;
-  onOpenDemoPreview: () => void;
+  onStart?: () => void;
+  onOpenDemoPreview?: () => void;
+  primaryHref?: string;
+  demoHref?: string;
 }
 
 const HOW_IT_WORKS = [
@@ -53,6 +56,8 @@ const INCLUDED_SKILLS = [
 export function HeroLanding({
   onStart,
   onOpenDemoPreview,
+  primaryHref,
+  demoHref,
 }: HeroLandingProps) {
   return (
     <div className="mx-auto max-w-6xl px-4 pb-16 pt-8 sm:px-8 sm:pb-24 sm:pt-16 xl:max-w-7xl">
@@ -79,24 +84,49 @@ export function HeroLanding({
           </p>
 
           <div className="animate-blur-in delay-225 flex flex-col gap-3 pt-1 sm:flex-row sm:flex-wrap sm:items-center">
-            <Button
-              type="button"
-              size="lg"
-              onClick={onStart}
-              className="h-12 w-full text-sm sm:h-11 sm:w-auto"
-            >
-              Create My Project Setup
-              <ArrowRight className="h-4 w-4" />
-            </Button>
-            <Button
-              type="button"
-              size="lg"
-              variant="outline"
-              onClick={onOpenDemoPreview}
-              className="h-12 w-full text-sm sm:h-11 sm:w-auto"
-            >
-              See a Sample Output
-            </Button>
+            {primaryHref ? (
+              <Button
+                asChild
+                size="lg"
+                className="h-12 w-full text-sm sm:h-11 sm:w-auto"
+              >
+                <Link href={primaryHref}>
+                  Create My Project Setup
+                  <ArrowRight className="h-4 w-4" />
+                </Link>
+              </Button>
+            ) : (
+              <Button
+                type="button"
+                size="lg"
+                onClick={onStart}
+                className="h-12 w-full text-sm sm:h-11 sm:w-auto"
+              >
+                Create My Project Setup
+                <ArrowRight className="h-4 w-4" />
+              </Button>
+            )}
+
+            {demoHref ? (
+              <Button
+                asChild
+                size="lg"
+                variant="outline"
+                className="h-12 w-full text-sm sm:h-11 sm:w-auto"
+              >
+                <Link href={demoHref}>See a Sample Output</Link>
+              </Button>
+            ) : (
+              <Button
+                type="button"
+                size="lg"
+                variant="outline"
+                onClick={onOpenDemoPreview}
+                className="h-12 w-full text-sm sm:h-11 sm:w-auto"
+              >
+                See a Sample Output
+              </Button>
+            )}
           </div>
 
           <div className="animate-blur-in delay-300 grid grid-cols-1 gap-2 pt-2 text-xs text-muted-foreground sm:flex sm:flex-wrap sm:items-center sm:gap-x-6 sm:gap-y-2">

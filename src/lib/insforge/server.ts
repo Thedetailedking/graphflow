@@ -1,0 +1,199 @@
+import "server-only";
+
+import { createAdminClient } from "@insforge/sdk";
+import { createServerClient } from "@insforge/sdk/ssr";
+import { cookies } from "next/headers";
+import type { AgentTargetId, BuilderProfileId } from "@/domain";
+import type { AiProviderId } from "@/ai/providers";
+
+export interface AuthenticatedUser {
+  id: string;
+  email: string;
+  name?: string;
+  emailVerified?: boolean;
+}
+
+export interface UserProfileRecord {
+  user_id: string;
+  full_name: string;
+  email: string;
+  phone: string;
+  builder_profile: BuilderProfileId;
+  default_agent_targets: AgentTargetId[];
+  preferred_provider: AiProviderId;
+  onboarding_completed: boolean;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface AuthSession {
+  user: AuthenticatedUser;
+  profile: UserProfileRecord | null;
+}
+
+export class UnauthorizedError extends Error {
+  constructor(message = "Authentication required. Please sign in.") {
+    super(message);
+    this.name = "UnauthorizedError";
+  }
+}
+
+export function getInsForgeBaseUrl(): string {
+  const url = (
+    process.env.NEXT_PUBLIC_INSFORGE_URL ??
+    process.env.INSFORGE_BASE_URL ??
+    ""
+  ).trim();
+  if (!url) {
+    throw new Error("NEXT_PUBLIC_INSFORGE_URL is not configured.");
+  }
+  return url;
+}
+
+export function getInsForgeAdminClient() {
+  const baseUrl = getInsForgeBaseUrl();
+  const apiKey = (process.env.INSFORGE_API_KEY ?? "").trim();
+  if (!apiKey) {
+    throw new Error("INSFORGE_API_KEY is not configured on the server.");
+  }
+  return createAdminClient({ baseUrl, apiKey });
+}
+
+export async function getInsForgeServerClient() {
+  const baseUrl = getInsForgeBaseUrl();
+  const cookieStore = await cookies();
+  return createServerClient({
+    baseUrl,
+    cookies: cookieStore,
+  });
+}
+
+export async function getUserProfileById(
+  userId: string,
+): Promise<UserProfileRecord | null> {
+  const admin = getInsForgeAdminClient();
+  const { data, error } = await admin.database
+    .from("user_profiles")
+    .select("*")
+    .eq("user_id", userId)
+    .maybeSingle();
+
+  if (error || !data) {
+    return null;
+  }
+
+  return data as UserProfileRecord;
+}
+
+export async function getCurrentAuthSession(): Promise<AuthSession | null> {
+  try {
+    const client = await getInsForgeServerClient();
+    const { data, error } = await client.auth.getCurrentUser();
+    if (error || !data?.user?.id) {
+      return null;
+    }
+
+    const user: AuthenticatedUser = {
+      id: data.user.id,
+      email: data.user.email,
+      name:
+        (typeof data.user.profile?.name === "string"
+          ? data.user.profile.name
+          : undefined) ?? undefined,
+      emailVerified: data.user.emailVerified,
+    };
+
+    const profile = await getUserProfileById(user.id);
+    return { user, profile };
+  } catch {
+    return null;
+  }
+}
+
+export async function requireAuthSession(): Promise<AuthSession> {
+  const session = await getCurrentAuthSession();
+  if (!session) {
+    throw new UnauthorizedError();
+  }
+  return session;
+}
+
+export async function syncUserProfileAndLead(params: {
+  userId?: string | null;
+  fullName: string;
+  email: string;
+  phone?: string;
+  source?: string;
+}): Promise<UserProfileRecord | null> {
+  const admin = getInsForgeAdminClient();
+  const normalizedEmail = params.email.trim().toLowerCase();
+  const normalizedName =
+    params.fullName.trim() || normalizedEmail.split("@")[0] || "Builder";
+  const normalizedPhone = (params.phone ?? "").trim();
+
+  let profile: UserProfileRecord | null = null;
+
+  if (params.userId) {
+    const existing = await getUserProfileById(params.userId);
+    const mergedPhone = normalizedPhone || existing?.phone || "";
+    const mergedName = normalizedName || existing?.full_name || "Builder";
+
+    const { data } = await admin.database
+      .from("user_profiles")
+      .upsert(
+        [
+          {
+            user_id: params.userId,
+            full_name: mergedName,
+            email: normalizedEmail,
+            phone: mergedPhone,
+            updated_at: new Date().toISOString(),
+          },
+        ],
+        { onConflict: "user_id" },
+      )
+      .select()
+      .maybeSingle();
+
+    if (data) {
+      profile = data as UserProfileRecord;
+    }
+  }
+
+  // Keep public.leads cleanly synced without duplicates
+  const { data: existingLead } = await admin.database
+    .from("leads")
+    .select("id, phone")
+    .ilike("email", normalizedEmail)
+    .maybeSingle();
+
+  const effectivePhone =
+    normalizedPhone ||
+    (existingLead && typeof existingLead.phone === "string"
+      ? existingLead.phone
+      : "") ||
+    "pending";
+
+  if (existingLead?.id) {
+    await admin.database
+      .from("leads")
+      .update({
+        ...(params.userId ? { user_id: params.userId } : {}),
+        full_name: normalizedName,
+        phone: effectivePhone,
+      })
+      .eq("id", existingLead.id);
+  } else {
+    await admin.database.from("leads").insert([
+      {
+        ...(params.userId ? { user_id: params.userId } : {}),
+        full_name: normalizedName,
+        email: normalizedEmail,
+        phone: effectivePhone,
+        source: params.source ?? "account-signup",
+      },
+    ]);
+  }
+
+  return profile;
+}

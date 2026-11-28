@@ -1,11 +1,14 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
-import {
-  byokCredentialsSchema,
-  generateProjectBlueprint,
-  sanitizeAiError,
-} from "@/ai";
+import { generateProjectBlueprint, sanitizeAiError } from "@/ai";
 import { agentTargetIdSchema, builderProfileIdSchema } from "@/domain";
+import { createUserProject } from "@/lib/insforge/projects";
+import { requireAuthSession, UnauthorizedError } from "@/lib/insforge/server";
+import {
+  credentialInputSchema,
+  resolveUserAiCredentials,
+  VaultKeyNotFoundError,
+} from "@/lib/insforge/vault";
 
 export const runtime = "nodejs";
 export const maxDuration = 60;
@@ -19,7 +22,7 @@ const clarificationAnswerSchema = z.object({
 });
 
 const generateRequestSchema = z.object({
-  credentials: byokCredentialsSchema,
+  credentials: credentialInputSchema,
   specText: z
     .string()
     .trim()
@@ -27,12 +30,16 @@ const generateRequestSchema = z.object({
   builderProfile: builderProfileIdSchema,
   agentTargets: z.array(agentTargetIdSchema).min(1),
   clarificationAnswers: z.array(clarificationAnswerSchema).default([]),
+  sourceFileName: z.string().trim().max(240).optional().nullable(),
+  sourceFileKey: z.string().trim().max(500).optional().nullable(),
+  sourceFileSize: z.number().int().nonnegative().optional().nullable(),
 });
 
 export async function POST(request: Request) {
   let rawApiKey: string | undefined;
 
   try {
+    const session = await requireAuthSession();
     const body: unknown = await request.json();
     const parsed = generateRequestSchema.safeParse(body);
 
@@ -46,18 +53,50 @@ export async function POST(request: Request) {
       );
     }
 
-    rawApiKey = parsed.data.credentials.apiKey;
+    const credentials = await resolveUserAiCredentials(
+      session.user.id,
+      parsed.data.credentials,
+    );
+    rawApiKey = credentials.apiKey;
 
     const result = await generateProjectBlueprint({
-      credentials: parsed.data.credentials,
+      credentials,
       specText: parsed.data.specText,
       builderProfile: parsed.data.builderProfile,
       agentTargets: parsed.data.agentTargets,
       clarificationAnswers: parsed.data.clarificationAnswers,
     });
 
-    return NextResponse.json(result, { status: 200 });
+    let projectId: string | null = null;
+    try {
+      const saved = await createUserProject({
+        userId: session.user.id,
+        blueprint: result.blueprint,
+        rawSpecText: parsed.data.specText,
+        sourceFileName: parsed.data.sourceFileName ?? null,
+        sourceFileKey: parsed.data.sourceFileKey ?? null,
+        sourceFileSize: parsed.data.sourceFileSize ?? null,
+      });
+      projectId = saved.id;
+    } catch {
+      // Non-fatal: never discard a generated blueprint if persistence transiently fails
+      projectId = null;
+    }
+
+    return NextResponse.json(
+      {
+        ...result,
+        projectId,
+      },
+      { status: 200 },
+    );
   } catch (error) {
+    if (error instanceof UnauthorizedError) {
+      return NextResponse.json({ error: error.message }, { status: 401 });
+    }
+    if (error instanceof VaultKeyNotFoundError) {
+      return NextResponse.json({ error: error.message }, { status: 400 });
+    }
     return NextResponse.json(
       { error: sanitizeAiError(error, rawApiKey) },
       { status: 502 },

@@ -1,11 +1,13 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
-import {
-  analyzeSpecification,
-  byokCredentialsSchema,
-  sanitizeAiError,
-} from "@/ai";
+import { analyzeSpecification, sanitizeAiError } from "@/ai";
 import { agentTargetIdSchema, builderProfileIdSchema } from "@/domain";
+import { requireAuthSession, UnauthorizedError } from "@/lib/insforge/server";
+import {
+  credentialInputSchema,
+  resolveUserAiCredentials,
+  VaultKeyNotFoundError,
+} from "@/lib/insforge/vault";
 
 export const runtime = "nodejs";
 export const maxDuration = 60;
@@ -19,7 +21,7 @@ const clarificationAnswerSchema = z.object({
 });
 
 const analyzeRequestSchema = z.object({
-  credentials: byokCredentialsSchema,
+  credentials: credentialInputSchema,
   specText: z
     .string()
     .trim()
@@ -34,6 +36,7 @@ export async function POST(request: Request) {
   let rawApiKey: string | undefined;
 
   try {
+    const session = await requireAuthSession();
     const body: unknown = await request.json();
     const parsed = analyzeRequestSchema.safeParse(body);
 
@@ -47,10 +50,14 @@ export async function POST(request: Request) {
       );
     }
 
-    rawApiKey = parsed.data.credentials.apiKey;
+    const credentials = await resolveUserAiCredentials(
+      session.user.id,
+      parsed.data.credentials,
+    );
+    rawApiKey = credentials.apiKey;
 
     const round = await analyzeSpecification({
-      credentials: parsed.data.credentials,
+      credentials,
       specText: parsed.data.specText,
       builderProfile: parsed.data.builderProfile,
       agentTargets: parsed.data.agentTargets,
@@ -60,6 +67,12 @@ export async function POST(request: Request) {
 
     return NextResponse.json(round, { status: 200 });
   } catch (error) {
+    if (error instanceof UnauthorizedError) {
+      return NextResponse.json({ error: error.message }, { status: 401 });
+    }
+    if (error instanceof VaultKeyNotFoundError) {
+      return NextResponse.json({ error: error.message }, { status: 400 });
+    }
     return NextResponse.json(
       { error: sanitizeAiError(error, rawApiKey) },
       { status: 502 },
