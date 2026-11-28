@@ -29,9 +29,24 @@ yarn-error.log*
 .env.*
 !.env.example
 
-# Vercel
+# Vercel & InsForge CLI local link metadata
 .vercel
+.insforge
 
 # TypeScript
 *.tsbuildinfo
 next-env.d.ts
+
+# InsForge & AI agent skills
+.agent
+.agents
+.augment
+.claude
+.cline
+.github/copilot*
+.kilocode
+.qoder
+.qwen
+.roo
+.trae
+.windsurf

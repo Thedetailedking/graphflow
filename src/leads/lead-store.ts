@@ -1,4 +1,4 @@
-import { createClient } from "@insforge/sdk";
+import { createAdminClient, createClient } from "@insforge/sdk";
 import { z } from "zod";
 
 export const leadSubmissionSchema = z.object({
@@ -58,10 +58,9 @@ export async function saveLeadSubmission(
   let savedToWebhook = false;
 
   if (baseUrl && apiKey) {
-    const client = createClient({
-      baseUrl,
-      anonKey: apiKey,
-    });
+    const client = apiKey.startsWith("ik_")
+      ? createAdminClient({ baseUrl, apiKey })
+      : createClient({ baseUrl, anonKey: apiKey });
 
     const { error } = await client.database.from("leads").insert([
       {
