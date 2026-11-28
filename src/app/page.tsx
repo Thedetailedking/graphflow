@@ -2,6 +2,7 @@ import Link from "next/link";
 import { Sparkles } from "lucide-react";
 import { HeroLanding } from "@/components/wizard/hero-landing";
 import { Button } from "@/components/ui/button";
+import { ThemeToggle } from "@/components/ui/theme-toggle";
 import { getCurrentAuthSession } from "@/lib/insforge/server";
 
 export default async function HomePage() {
@@ -25,6 +26,7 @@ export default async function HomePage() {
             </Link>
 
             <div className="flex items-center gap-2">
+              <ThemeToggle />
               {isSignedIn ? (
                 <Button asChild size="sm" className="h-9">
                   <Link href="/dashboard">Open Dashboard</Link>

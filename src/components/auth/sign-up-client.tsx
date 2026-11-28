@@ -15,6 +15,7 @@ import {
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
+import { ThemeToggle } from "@/components/ui/theme-toggle";
 
 export function SignUpClient() {
   const router = useRouter();
@@ -140,13 +141,16 @@ export function SignUpClient() {
     <div className="relative flex min-h-screen flex-col bg-architectural-grid">
       <div className="pointer-events-none fixed inset-0 bg-ambient-glow" />
       <div className="relative z-10 mx-auto flex w-full max-w-md flex-1 flex-col justify-center px-4 py-10">
-        <Link
-          href="/"
-          className="mb-6 inline-flex items-center gap-2 text-xs font-medium text-muted-foreground hover:text-foreground"
-        >
-          <ArrowLeft className="h-3.5 w-3.5" />
-          Back to GraphFlow
-        </Link>
+        <div className="mb-6 flex items-center justify-between">
+          <Link
+            href="/"
+            className="inline-flex items-center gap-2 text-xs font-medium text-muted-foreground hover:text-foreground"
+          >
+            <ArrowLeft className="h-3.5 w-3.5" />
+            Back to GraphFlow
+          </Link>
+          <ThemeToggle />
+        </div>
 
         <Card className="border-border bg-card shadow-2xl shadow-black/25">
           <CardContent className="space-y-6 p-6 sm:p-7">

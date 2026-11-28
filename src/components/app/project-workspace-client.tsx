@@ -34,6 +34,7 @@ import { packageBundleAsZip } from "@/export";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
+import { CustomSelect } from "@/components/ui/custom-select";
 import { cn } from "@/lib/utils";
 import type { SavedApiKeySummary } from "@/lib/insforge/vault";
 
@@ -373,18 +374,17 @@ export function ProjectWorkspaceClient({
           {/* Clean File Browser */}
           <div className="space-y-4 lg:grid lg:grid-cols-[270px_1fr] lg:gap-5 lg:space-y-0">
             <div className="lg:hidden">
-              <select
-                aria-label="Choose a generated file"
+              <CustomSelect
+                ariaLabel="Choose a generated file"
                 value={activeFile.path}
-                onChange={(e) => setSelectedPath(e.target.value)}
-                className="h-11 w-full rounded-lg border border-input bg-card px-3 font-mono text-base text-foreground"
-              >
-                {bundle.files.map((file) => (
-                  <option key={file.path} value={file.path}>
-                    {file.path}
-                  </option>
-                ))}
-              </select>
+                onChange={setSelectedPath}
+                mono
+                icon={<FileCode2 className="h-3.5 w-3.5" />}
+                options={bundle.files.map((file) => ({
+                  value: file.path,
+                  label: file.path,
+                }))}
+              />
             </div>
 
             <Card className="hidden h-fit max-h-[580px] overflow-auto bg-card lg:block">
@@ -454,20 +454,16 @@ export function ProjectWorkspaceClient({
                 </div>
 
                 {savedKeys.length > 1 && (
-                  <select
-                    aria-label="Provider for quick tweak"
+                  <CustomSelect
+                    ariaLabel="Provider for quick tweak"
+                    size="sm"
                     value={tweakProvider}
-                    onChange={(e) =>
-                      setTweakProvider(e.target.value as AiProviderId)
-                    }
-                    className="h-8 rounded-md border border-input bg-background px-2 text-xs text-foreground"
-                  >
-                    {AI_PROVIDER_LIST.map((p) => (
-                      <option key={p.id} value={p.id}>
-                        {p.name}
-                      </option>
-                    ))}
-                  </select>
+                    onChange={(val) => setTweakProvider(val as AiProviderId)}
+                    options={AI_PROVIDER_LIST.map((p) => ({
+                      value: p.id,
+                      label: p.name,
+                    }))}
+                  />
                 )}
               </div>
 

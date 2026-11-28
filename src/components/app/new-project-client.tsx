@@ -475,15 +475,25 @@ export function NewProjectClient({
               </div>
 
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <label className="inline-flex cursor-pointer items-center gap-2 text-xs text-muted-foreground">
-                  <input
-                    type="checkbox"
-                    checked={saveKeyToVault}
-                    onChange={(e) => setSaveKeyToVault(e.target.checked)}
-                    className="h-4 w-4 rounded border-input accent-primary"
-                  />
+                <button
+                  type="button"
+                  role="checkbox"
+                  aria-checked={saveKeyToVault}
+                  onClick={() => setSaveKeyToVault((prev) => !prev)}
+                  className="inline-flex cursor-pointer items-center gap-2.5 text-left text-xs text-muted-foreground transition-colors hover:text-foreground"
+                >
+                  <span
+                    className={cn(
+                      "flex h-4 w-4 shrink-0 items-center justify-center rounded border transition-colors",
+                      saveKeyToVault
+                        ? "border-primary bg-primary text-primary-foreground"
+                        : "border-input bg-background",
+                    )}
+                  >
+                    {saveKeyToVault && <Check className="h-3 w-3" />}
+                  </span>
                   <span>Save encrypted to my account for next time</span>
-                </label>
+                </button>
 
                 {savedKeyForProvider && (
                   <button

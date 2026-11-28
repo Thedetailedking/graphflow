@@ -14,6 +14,8 @@ import { renderProjectBundle, validateGeneratedBundle } from "@/engine";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
+import { CustomSelect } from "@/components/ui/custom-select";
+import { ThemeToggle } from "@/components/ui/theme-toggle";
 import { cn } from "@/lib/utils";
 
 const DEMO_SAMPLES: readonly {
@@ -92,6 +94,7 @@ export function DemoViewer() {
               <Badge variant="outline" className="hidden sm:inline-flex">
                 Read-Only Sample
               </Badge>
+              <ThemeToggle />
               <Button asChild size="sm" className="h-9">
                 <Link href="/sign-up">
                   Create Free Account
@@ -141,20 +144,19 @@ export function DemoViewer() {
           </div>
 
           <div className="space-y-4 lg:grid lg:grid-cols-[280px_1fr] lg:gap-5 lg:space-y-0">
-            {/* Mobile File Dropdown */}
+            {/* Mobile Custom File Picker */}
             <div className="lg:hidden">
-              <select
-                aria-label="Choose a sample file"
+              <CustomSelect
+                ariaLabel="Choose a sample file"
                 value={activeFile.path}
-                onChange={(e) => setSelectedPath(e.target.value)}
-                className="h-11 w-full rounded-lg border border-input bg-card px-3 font-mono text-base text-foreground"
-              >
-                {bundle.files.map((file) => (
-                  <option key={file.path} value={file.path}>
-                    {file.path}
-                  </option>
-                ))}
-              </select>
+                onChange={setSelectedPath}
+                mono
+                icon={<FileCode2 className="h-3.5 w-3.5" />}
+                options={bundle.files.map((file) => ({
+                  value: file.path,
+                  label: file.path,
+                }))}
+              />
             </div>
 
             {/* Desktop File List */}

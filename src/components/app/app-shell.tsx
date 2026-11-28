@@ -2,17 +2,16 @@
 
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import {
   FolderKanban,
   LogOut,
-  Moon,
   Plus,
   Settings,
   Sparkles,
-  Sun,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { ThemeToggle } from "@/components/ui/theme-toggle";
 import { cn } from "@/lib/utils";
 
 interface AppShellProps {
@@ -30,30 +29,7 @@ const NAV_ITEMS = [
 export function AppShell({ userName, userEmail, children }: AppShellProps) {
   const pathname = usePathname();
   const router = useRouter();
-  const [theme, setTheme] = useState<"dark" | "light">("dark");
   const [signingOut, setSigningOut] = useState(false);
-
-  useEffect(() => {
-    const saved = window.localStorage.getItem("graphflow:theme");
-    if (saved === "light") {
-      setTheme("light");
-      document.documentElement.classList.add("light");
-    } else {
-      setTheme("dark");
-      document.documentElement.classList.remove("light");
-    }
-  }, []);
-
-  function toggleTheme() {
-    const next = theme === "dark" ? "light" : "dark";
-    setTheme(next);
-    window.localStorage.setItem("graphflow:theme", next);
-    if (next === "light") {
-      document.documentElement.classList.add("light");
-    } else {
-      document.documentElement.classList.remove("light");
-    }
-  }
 
   async function handleSignOut() {
     setSigningOut(true);
@@ -121,24 +97,7 @@ export function AppShell({ userName, userEmail, children }: AppShellProps) {
                 {firstName}
               </span>
 
-              <Button
-                type="button"
-                variant="outline"
-                size="icon"
-                onClick={toggleTheme}
-                className="h-9 w-9"
-                aria-label={
-                  theme === "dark"
-                    ? "Switch to light mode"
-                    : "Switch to dark mode"
-                }
-              >
-                {theme === "dark" ? (
-                  <Sun className="h-4 w-4" />
-                ) : (
-                  <Moon className="h-4 w-4" />
-                )}
-              </Button>
+              <ThemeToggle />
 
               <Button
                 type="button"
