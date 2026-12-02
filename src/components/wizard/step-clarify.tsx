@@ -4,7 +4,6 @@ import {
   ArrowLeft,
   Check,
   CheckCircle2,
-  Info,
   Loader2,
   MessageSquarePlus,
   Sparkles,
@@ -72,39 +71,37 @@ export function StepClarify({
       </div>
 
       {round.detectedDecisions.length > 0 && (
-        <div className="rounded-xl border border-border bg-card/70 p-4">
-          <p className="mb-2.5 text-xs font-semibold uppercase tracking-wider text-muted-foreground">
-            Already decided from your spec
-          </p>
-          <div className="flex flex-wrap gap-2">
-            {round.detectedDecisions.map((item) => (
-              <span
-                key={item}
-                className="inline-flex items-center gap-1.5 rounded-md border border-primary/20 bg-accent/60 px-2.5 py-1 text-xs text-accent-foreground"
-              >
-                <CheckCircle2 className="h-3 w-3 shrink-0" />
-                {item}
-              </span>
-            ))}
-          </div>
+        <div className="flex flex-wrap items-center gap-1.5">
+          <span className="text-[11px] font-medium text-muted-foreground">
+            Detected:
+          </span>
+          {round.detectedDecisions.slice(0, 4).map((item) => (
+            <span
+              key={item}
+              className="inline-flex items-center gap-1 rounded-md border border-border bg-card px-2 py-0.5 text-[11px] text-muted-foreground"
+            >
+              <CheckCircle2 className="h-3 w-3 shrink-0 text-primary" />
+              <span className="max-w-[240px] truncate">{item}</span>
+            </span>
+          ))}
         </div>
       )}
 
       {round.questions.length === 0 ? (
         <Card className="bg-card">
-          <CardContent className="flex flex-col items-center gap-3 p-8 text-center">
+          <CardContent className="flex flex-col items-center gap-3 p-6 text-center sm:p-8">
             <CheckCircle2 className="h-8 w-8 text-primary" />
             <h2 className="text-lg font-semibold">
-              Every important architectural decision is settled!
+              Everything is clear—ready to generate
             </h2>
             <p className="max-w-md text-sm text-muted-foreground">
-              No further clarification questions are needed. Generate your
-              complete Graph Engineering workflow below.
+              No extra questions needed. Tap Generate below to create your
+              project setup.
             </p>
           </CardContent>
         </Card>
       ) : (
-        <div className="space-y-5">
+        <div className="space-y-4">
           {round.questions.map((question, idx) => {
             const currentSelection = selections[question.id];
             const recommendedOpt =
@@ -116,32 +113,24 @@ export function StepClarify({
 
             return (
               <Card key={question.id} className="bg-card">
-                <CardContent className="space-y-4 p-6">
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <div className="flex items-center gap-2.5">
-                      <span className="inline-flex h-7 w-7 items-center justify-center rounded-md border border-primary/25 bg-accent font-mono text-xs font-semibold text-accent-foreground">
+                <CardContent className="space-y-3.5 p-4 sm:p-5">
+                  <div className="space-y-1">
+                    <div className="flex items-center gap-2 text-xs text-muted-foreground">
+                      <span className="font-mono font-semibold text-primary">
                         {String(idx + 1).padStart(2, "0")}
                       </span>
-                      <Badge variant="mono">{question.topic}</Badge>
+                      <span>·</span>
+                      <span>{question.topic}</span>
                     </div>
-                  </div>
-
-                  <div className="space-y-2">
-                    <h2 className="text-base font-semibold text-foreground sm:text-lg">
+                    <h2 className="text-sm font-semibold text-foreground sm:text-base">
                       {question.question}
                     </h2>
-                    <p className="inline-flex items-start gap-2 rounded-lg border border-border bg-secondary/40 px-3 py-2 text-xs leading-relaxed text-muted-foreground">
-                      <Info className="mt-0.5 h-3.5 w-3.5 shrink-0 text-primary" />
-                      <span>
-                        <strong className="text-foreground">
-                          Why this matters:
-                        </strong>{" "}
-                        {question.whyItMatters}
-                      </span>
+                    <p className="text-xs leading-relaxed text-muted-foreground">
+                      {question.whyItMatters}
                     </p>
                   </div>
 
-                  <div className="grid gap-3 sm:grid-cols-2">
+                  <div className="grid gap-2.5 sm:grid-cols-2">
                     {question.options.map((option) => {
                       const isSelected = activeOptionId === option.id;
                       return (
@@ -150,24 +139,24 @@ export function StepClarify({
                           type="button"
                           onClick={() => onSelectOption(question.id, option.id)}
                           className={cn(
-                            "interactive-card flex cursor-pointer flex-col justify-between rounded-xl border border-border bg-background/70 p-4 text-left",
+                            "interactive-card flex cursor-pointer flex-col justify-between rounded-xl border border-border bg-background/70 p-3.5 text-left",
                             isSelected && "interactive-card-selected",
                           )}
                         >
-                          <div className="space-y-1.5">
+                          <div className="space-y-1">
                             <div className="flex items-start justify-between gap-2">
-                              <span className="text-sm font-semibold text-foreground">
+                              <span className="text-xs font-semibold text-foreground sm:text-sm">
                                 {option.label}
                               </span>
                               <span
                                 className={cn(
-                                  "mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full border transition-colors",
+                                  "mt-0.5 flex h-4 w-4 shrink-0 items-center justify-center rounded-full border transition-colors",
                                   isSelected
                                     ? "border-primary bg-primary text-primary-foreground"
                                     : "border-border",
                                 )}
                               >
-                                {isSelected && <Check className="h-3 w-3" />}
+                                {isSelected && <Check className="h-2.5 w-2.5" />}
                               </span>
                             </div>
                             <p className="text-xs leading-relaxed text-muted-foreground">
@@ -175,7 +164,7 @@ export function StepClarify({
                             </p>
                           </div>
                           {option.recommended && (
-                            <div className="mt-3">
+                            <div className="mt-2">
                               <Badge variant="default" className="text-[10px]">
                                 Recommended
                               </Badge>

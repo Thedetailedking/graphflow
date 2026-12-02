@@ -18,7 +18,6 @@ import {
   Palette,
   Pencil,
   SlidersHorizontal,
-  Sparkles,
   X,
   Zap,
 } from "lucide-react";
@@ -124,15 +123,15 @@ export function NewProjectClient({
   const [sessionApiKey, setSessionApiKey] = useState("");
   const [showKey, setShowKey] = useState(false);
   const [modelOverride, setModelOverride] = useState("");
+  const [showModelOverride, setShowModelOverride] = useState(false);
   const [saveKeyToVault, setSaveKeyToVault] = useState(false);
-  const [showGeminiGuide, setShowGeminiGuide] = useState(
-    !initialSavedKeys.some((k) => k.provider === "google"),
-  );
+  const [showGeminiGuide, setShowGeminiGuide] = useState(false);
   const [savingSetup, setSavingSetup] = useState(false);
 
   // Step 02 spec, optional design inspiration & uploaded document state
   const [specText, setSpecText] = useState("");
   const [inspirationText, setInspirationText] = useState("");
+  const [showInspiration, setShowInspiration] = useState(false);
   const [sourceFileName, setSourceFileName] = useState<string | null>(null);
   const [sourceFileKey, setSourceFileKey] = useState<string | null>(null);
   const [sourceFileSize, setSourceFileSize] = useState<number | null>(null);
@@ -661,12 +660,11 @@ export function NewProjectClient({
               </div>
 
               <h1 className="text-2xl font-bold tracking-tight sm:text-3xl">
-                Tailor GraphFlow to how you build
+                Quick setup
               </h1>
-              <p className="max-w-2xl text-sm text-muted-foreground">
-                Pick your experience level and AI coding tools so your generated
-                setup speaks your language — or use the 1-click button to jump
-                straight ahead.
+              <p className="text-sm text-muted-foreground">
+                Pick your experience level, coding tool, and AI key—or tap the
+                1-click button to jump ahead.
               </p>
             </div>
 
@@ -683,74 +681,73 @@ export function NewProjectClient({
             >
               <Zap className="h-4 w-4 text-primary" />
               {onboardingCompleted
-                ? "Use Saved Setup & Continue"
+                ? "Use Saved Setup"
                 : "1-Click Recommended Setup"}
             </Button>
           </div>
 
-          {/* 1. Experience Level Selection */}
-          <section className="space-y-3">
-            <div className="flex items-center justify-between">
-              <h2 className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
-                1. Your Experience Level
-              </h2>
-              <Badge variant="outline">Shapes how your AI explains steps</Badge>
-            </div>
+          {/* 1. Experience Level Selection — clean, compact cards */}
+          <section className="space-y-2.5">
+            <h2 className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+              1. Experience Level
+            </h2>
 
-            <div className="grid gap-3.5 md:grid-cols-3">
+            <div className="grid gap-2.5 sm:grid-cols-3">
               {BUILDER_PROFILE_LIST.map((profile) => {
                 const selected = builderProfile === profile.id;
+                const compactHint =
+                  profile.id === "first-time"
+                    ? "Plain English, zero jargon"
+                    : profile.id === "intermediate"
+                      ? "Plain English + key tech terms"
+                      : "Concise technical trade-offs";
+
                 return (
                   <button
                     key={profile.id}
                     type="button"
                     onClick={() => setBuilderProfile(profile.id)}
                     className={cn(
-                      "interactive-card flex cursor-pointer flex-col justify-between rounded-xl border border-border bg-card p-5 text-left",
+                      "interactive-card flex cursor-pointer items-center justify-between gap-3 rounded-xl border border-border bg-card px-4 py-3.5 text-left",
                       selected && "interactive-card-selected",
                     )}
                   >
-                    <div className="space-y-2">
-                      <div className="flex items-start justify-between gap-2">
-                        <span className="text-sm font-semibold text-foreground">
-                          {profile.shortLabel}
-                        </span>
-                        <span
-                          className={cn(
-                            "flex h-5 w-5 shrink-0 items-center justify-center rounded-full border transition-colors",
-                            selected
-                              ? "border-primary bg-primary text-primary-foreground"
-                              : "border-border",
-                          )}
-                        >
-                          {selected && <Check className="h-3 w-3" />}
-                        </span>
-                      </div>
-                      <p className="text-xs leading-relaxed text-muted-foreground">
-                        {profile.description}
+                    <div className="min-w-0 space-y-0.5">
+                      <p className="truncate text-sm font-semibold text-foreground">
+                        {profile.shortLabel}
+                      </p>
+                      <p className="truncate text-xs text-muted-foreground">
+                        {compactHint}
                       </p>
                     </div>
-                    <p className="mt-4 border-t border-border pt-3 text-[11px] font-medium text-accent-foreground">
-                      {profile.tagline}
-                    </p>
+                    <span
+                      className={cn(
+                        "flex h-5 w-5 shrink-0 items-center justify-center rounded-full border transition-colors",
+                        selected
+                          ? "border-primary bg-primary text-primary-foreground"
+                          : "border-border",
+                      )}
+                    >
+                      {selected && <Check className="h-3 w-3" />}
+                    </span>
                   </button>
                 );
               })}
             </div>
           </section>
 
-          {/* 2. Target AI Coding Tools */}
-          <section className="space-y-3">
+          {/* 2. Target AI Coding Tools — includes VS Code, compact 2-3 col grid */}
+          <section className="space-y-2.5">
             <div className="flex items-center justify-between">
               <h2 className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
-                2. Your AI Coding Tool(s)
+                2. AI Coding Tool(s)
               </h2>
-              <span className="text-xs text-muted-foreground">
+              <span className="text-[11px] text-muted-foreground">
                 Select one or more
               </span>
             </div>
 
-            <div className="grid gap-3 sm:grid-cols-2">
+            <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3">
               {AGENT_TARGET_LIST.map((tool) => {
                 const active = agentTargets.includes(tool.id);
                 return (
@@ -759,32 +756,27 @@ export function NewProjectClient({
                     type="button"
                     onClick={() => toggleAgentTarget(tool.id)}
                     className={cn(
-                      "interactive-card flex cursor-pointer items-start justify-between gap-3 rounded-xl border border-border bg-card p-4 text-left",
+                      "interactive-card flex cursor-pointer items-center justify-between gap-2.5 rounded-xl border border-border bg-card px-3.5 py-3 text-left",
                       active && "interactive-card-selected",
                     )}
                   >
-                    <div className="space-y-1">
-                      <div className="flex items-center gap-2">
-                        <span className="text-sm font-semibold text-foreground">
-                          {tool.name}
-                        </span>
-                        <Badge variant="mono" className="text-[10px]">
-                          {tool.primaryInstructionFile}
-                        </Badge>
-                      </div>
-                      <p className="text-xs leading-relaxed text-muted-foreground">
-                        {tool.tagline}
+                    <div className="min-w-0 space-y-0.5">
+                      <p className="truncate text-xs font-semibold text-foreground sm:text-sm">
+                        {tool.name}
+                      </p>
+                      <p className="truncate text-[11px] text-muted-foreground">
+                        {tool.shortHint}
                       </p>
                     </div>
                     <span
                       className={cn(
-                        "mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded border transition-colors",
+                        "flex h-4 w-4 shrink-0 items-center justify-center rounded border transition-colors",
                         active
                           ? "border-primary bg-primary text-primary-foreground"
                           : "border-border",
                       )}
                     >
-                      {active && <Check className="h-3 w-3" />}
+                      {active && <Check className="h-2.5 w-2.5" />}
                     </span>
                   </button>
                 );
@@ -792,64 +784,61 @@ export function NewProjectClient({
             </div>
           </section>
 
-          {/* 3. AI Provider & API Key */}
-          <section className="space-y-3">
-            <div className="flex items-center justify-between">
-              <h2 className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
-                3. AI Provider &amp; Key
-              </h2>
-              <Badge variant="default">
-                {usingVaultKey ? "Encrypted Vault Active" : "Bring Your Own Key"}
-              </Badge>
-            </div>
+          {/* 3. AI Provider & API Key — clean segmented tabs + single key input */}
+          <section className="space-y-2.5">
+            <h2 className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+              3. AI Key
+            </h2>
 
             <Card className="bg-card">
-              <CardContent className="space-y-5 p-5 sm:p-6">
-                <div className="grid gap-2.5 sm:grid-cols-3">
+              <CardContent className="space-y-4 p-4 sm:p-5">
+                <div className="grid grid-cols-3 gap-1.5 rounded-xl border border-border bg-background/70 p-1">
                   {AI_PROVIDER_LIST.map((item) => {
                     const isSelected = provider === item.id;
                     const hasSaved = savedKeys.some(
                       (k) => k.provider === item.id,
                     );
+                    const shortName =
+                      item.id === "google"
+                        ? "Gemini"
+                        : item.id === "anthropic"
+                          ? "Claude"
+                          : "OpenAI";
+
                     return (
                       <button
                         key={item.id}
                         type="button"
                         onClick={() => handleSelectProvider(item.id)}
                         className={cn(
-                          "interactive-card flex cursor-pointer flex-col justify-between rounded-xl border border-border bg-background/70 p-3.5 text-left",
-                          isSelected && "interactive-card-selected",
+                          "flex min-h-9 cursor-pointer items-center justify-center gap-1.5 rounded-lg px-2 py-1.5 text-xs font-medium transition-colors",
+                          isSelected
+                            ? "bg-card font-semibold text-foreground shadow-2xs ring-1 ring-primary/35"
+                            : "text-muted-foreground hover:text-foreground",
                         )}
                       >
-                        <div className="flex items-center justify-between gap-2">
-                          <span className="text-xs font-semibold text-foreground sm:text-sm">
-                            {item.name}
+                        <span className="truncate">{shortName}</span>
+                        {item.featuredForBeginners ? (
+                          <span className="hidden rounded bg-accent px-1.5 py-0.5 font-mono text-[9px] font-semibold text-accent-foreground sm:inline">
+                            Free
                           </span>
-                          {item.featuredForBeginners ? (
-                            <Badge variant="default" className="text-[10px]">
-                              Free Tier
-                            </Badge>
-                          ) : hasSaved ? (
-                            <span
-                              className="h-2 w-2 rounded-full bg-primary"
-                              title="Saved key available"
-                            />
-                          ) : null}
-                        </div>
-                        <p className="mt-1.5 text-[11px] leading-relaxed text-muted-foreground">
-                          {item.summary}
-                        </p>
+                        ) : hasSaved ? (
+                          <span
+                            className="h-1.5 w-1.5 shrink-0 rounded-full bg-primary"
+                            title="Saved key available"
+                          />
+                        ) : null}
                       </button>
                     );
                   })}
                 </div>
 
                 {usingVaultKey && savedKeyForProvider ? (
-                  <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-primary/30 bg-accent/55 px-4 py-3 text-xs">
+                  <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-primary/30 bg-accent/55 px-3.5 py-2.5 text-xs">
                     <div className="flex items-center gap-2 text-accent-foreground">
-                      <Lock className="h-4 w-4 shrink-0 text-primary" />
+                      <Lock className="h-3.5 w-3.5 shrink-0 text-primary" />
                       <span>
-                        Using saved encrypted key{" "}
+                        Saved key{" "}
                         <code className="font-mono font-semibold">
                           {savedKeyForProvider.keyHint}
                         </code>
@@ -860,51 +849,51 @@ export function NewProjectClient({
                       onClick={() => setUseOneTimeKey(true)}
                       className="cursor-pointer font-medium text-muted-foreground underline-offset-4 hover:text-foreground hover:underline"
                     >
-                      Use a different key
+                      Change
                     </button>
                   </div>
                 ) : (
                   <div className="space-y-3">
-                    <div className="grid gap-3 sm:grid-cols-[1fr_190px]">
-                      <div className="relative">
-                        <input
-                          type={showKey ? "text" : "password"}
-                          value={sessionApiKey}
-                          onChange={(e) => setSessionApiKey(e.target.value)}
-                          placeholder={`Paste ${providerMeta.name} API key (${providerMeta.keyPrefixHint})`}
-                          autoComplete="off"
-                          className="h-11 w-full rounded-lg border border-input bg-background pl-3.5 pr-10 font-mono text-base text-foreground placeholder:text-muted-foreground/60 focus:border-primary focus:outline-none focus:ring-2 focus:ring-ring sm:text-xs"
-                        />
-                        <button
-                          type="button"
-                          onClick={() => setShowKey((prev) => !prev)}
-                          aria-label={showKey ? "Hide API key" : "Show API key"}
-                          className="absolute right-2.5 top-1/2 -translate-y-1/2 cursor-pointer p-1 text-muted-foreground hover:text-foreground"
-                        >
-                          {showKey ? (
-                            <EyeOff className="h-4 w-4" />
-                          ) : (
-                            <Eye className="h-4 w-4" />
-                          )}
-                        </button>
-                      </div>
+                    <div className="relative">
+                      <input
+                        type={showKey ? "text" : "password"}
+                        value={sessionApiKey}
+                        onChange={(e) => setSessionApiKey(e.target.value)}
+                        placeholder={`Paste ${providerMeta.name} key (${providerMeta.keyPrefixHint})`}
+                        autoComplete="off"
+                        className="h-11 w-full rounded-lg border border-input bg-background pl-3.5 pr-10 font-mono text-base text-foreground placeholder:text-muted-foreground/60 focus:border-primary focus:outline-none focus:ring-2 focus:ring-ring sm:text-xs"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => setShowKey((prev) => !prev)}
+                        aria-label={showKey ? "Hide API key" : "Show API key"}
+                        className="absolute right-2.5 top-1/2 -translate-y-1/2 cursor-pointer p-1 text-muted-foreground hover:text-foreground"
+                      >
+                        {showKey ? (
+                          <EyeOff className="h-4 w-4" />
+                        ) : (
+                          <Eye className="h-4 w-4" />
+                        )}
+                      </button>
+                    </div>
 
+                    {showModelOverride && (
                       <input
                         type="text"
                         value={modelOverride}
                         onChange={(e) => setModelOverride(e.target.value)}
-                        placeholder={`Model (${providerMeta.defaultModel})`}
-                        className="h-11 rounded-lg border border-input bg-background px-3 font-mono text-base text-foreground placeholder:text-muted-foreground/60 focus:border-primary focus:outline-none focus:ring-2 focus:ring-ring sm:text-xs"
+                        placeholder={`Custom model (default: ${providerMeta.defaultModel})`}
+                        className="h-10 w-full rounded-lg border border-input bg-background px-3 font-mono text-base text-foreground placeholder:text-muted-foreground/60 focus:border-primary focus:outline-none focus:ring-2 focus:ring-ring sm:text-xs"
                       />
-                    </div>
+                    )}
 
-                    <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
                       <button
                         type="button"
                         role="checkbox"
                         aria-checked={saveKeyToVault}
                         onClick={() => setSaveKeyToVault((prev) => !prev)}
-                        className="inline-flex cursor-pointer items-center gap-2.5 text-left text-xs text-muted-foreground transition-colors hover:text-foreground"
+                        className="inline-flex cursor-pointer items-center gap-2 text-left text-muted-foreground transition-colors hover:text-foreground"
                       >
                         <span
                           className={cn(
@@ -916,81 +905,72 @@ export function NewProjectClient({
                         >
                           {saveKeyToVault && <Check className="h-3 w-3" />}
                         </span>
-                        <span>Save encrypted to my account for next time</span>
+                        <span>Save encrypted for next time</span>
                       </button>
 
-                      {savedKeyForProvider && (
+                      <div className="flex items-center gap-3">
+                        {savedKeyForProvider && (
+                          <button
+                            type="button"
+                            onClick={() => setUseOneTimeKey(false)}
+                            className="cursor-pointer font-medium text-primary hover:underline"
+                          >
+                            Use saved ({savedKeyForProvider.keyHint})
+                          </button>
+                        )}
                         <button
                           type="button"
-                          onClick={() => setUseOneTimeKey(false)}
-                          className="cursor-pointer text-xs font-medium text-primary hover:underline"
+                          onClick={() =>
+                            setShowModelOverride((prev) => !prev)
+                          }
+                          className="cursor-pointer text-muted-foreground hover:text-foreground"
                         >
-                          Use saved key ({savedKeyForProvider.keyHint})
+                          {showModelOverride ? "Hide model" : "Custom model"}
+                        </button>
+                      </div>
+                    </div>
+
+                    {/* Compact 1-line Free Key Helper (expands only on click) */}
+                    <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border pt-2.5 text-xs">
+                      <a
+                        href={providerMeta.docsUrl}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="inline-flex items-center gap-1 font-medium text-primary hover:underline"
+                      >
+                        {provider === "google"
+                          ? "Get a free Gemini key (no card)"
+                          : `Get ${providerMeta.name} API key`}
+                        <ExternalLink className="h-3 w-3" />
+                      </a>
+
+                      {provider === "google" && (
+                        <button
+                          type="button"
+                          onClick={() => setShowGeminiGuide((prev) => !prev)}
+                          className="inline-flex cursor-pointer items-center gap-1 text-muted-foreground hover:text-foreground"
+                        >
+                          <span>{showGeminiGuide ? "Hide steps" : "How?"}</span>
+                          {showGeminiGuide ? (
+                            <ChevronUp className="h-3.5 w-3.5" />
+                          ) : (
+                            <ChevronDown className="h-3.5 w-3.5" />
+                          )}
                         </button>
                       )}
                     </div>
 
-                    {/* 60-Second Free Gemini Key Guide for Beginners */}
-                    {provider === "google" && (
-                      <div className="rounded-xl border border-primary/25 bg-accent/50 p-4">
-                        <button
-                          type="button"
-                          onClick={() => setShowGeminiGuide((prev) => !prev)}
-                          className="flex w-full cursor-pointer items-center justify-between text-left"
-                        >
-                          <span className="inline-flex items-center gap-2 text-xs font-semibold text-accent-foreground">
-                            <Sparkles className="h-3.5 w-3.5 text-primary" />
-                            Need a free API key? 60-second Google AI Studio
-                            guide (no credit card)
-                          </span>
-                          {showGeminiGuide ? (
-                            <ChevronUp className="h-4 w-4 text-accent-foreground" />
-                          ) : (
-                            <ChevronDown className="h-4 w-4 text-accent-foreground" />
-                          )}
-                        </button>
-
-                        {showGeminiGuide && (
-                          <ol className="mt-3 grid gap-2.5 border-t border-primary/15 pt-3 text-xs sm:grid-cols-3">
-                            <li className="rounded-lg border border-border bg-card p-3">
-                              <span className="font-mono text-[11px] font-semibold text-primary">
-                                STEP 1
-                              </span>
-                              <p className="mt-1 text-foreground">
-                                Open Google AI Studio and sign in with Google.
-                              </p>
-                              <a
-                                href={providerMeta.docsUrl}
-                                target="_blank"
-                                rel="noreferrer"
-                                className="mt-2 inline-flex items-center gap-1 text-[11px] font-semibold text-primary hover:underline"
-                              >
-                                Open AI Studio
-                                <ExternalLink className="h-3 w-3" />
-                              </a>
-                            </li>
-                            <li className="rounded-lg border border-border bg-card p-3">
-                              <span className="font-mono text-[11px] font-semibold text-primary">
-                                STEP 2
-                              </span>
-                              <p className="mt-1 text-foreground">
-                                Click <strong>Create API Key</strong> and copy
-                                the key starting with{" "}
-                                <code className="font-mono">AIza</code>.
-                              </p>
-                            </li>
-                            <li className="rounded-lg border border-border bg-card p-3">
-                              <span className="font-mono text-[11px] font-semibold text-primary">
-                                STEP 3
-                              </span>
-                              <p className="mt-1 text-foreground">
-                                Paste it above (and tick save if you want 1-click
-                                reuse next time).
-                              </p>
-                            </li>
-                          </ol>
-                        )}
-                      </div>
+                    {provider === "google" && showGeminiGuide && (
+                      <ol className="space-y-1.5 rounded-lg border border-border bg-background/70 p-3 text-xs text-muted-foreground">
+                        <li>
+                          1. Sign in to Google AI Studio via the link above.
+                        </li>
+                        <li>
+                          2. Tap <strong className="text-foreground">Create API key</strong> and copy the{" "}
+                          <code className="font-mono text-foreground">AIza…</code> key.
+                        </li>
+                        <li>3. Paste it into the box above.</li>
+                      </ol>
                     )}
                   </div>
                 )}
@@ -998,13 +978,7 @@ export function NewProjectClient({
             </Card>
           </section>
 
-          <div className="flex flex-col gap-3 border-t border-border pt-6 sm:flex-row sm:items-center sm:justify-between">
-            <p className="text-xs text-muted-foreground">
-              {hasReadyKey
-                ? "AI key ready — let's describe what you want to build."
-                : "You can paste your API key now or on the next step before generating."}
-            </p>
-
+          <div className="flex justify-end border-t border-border pt-5">
             <Button
               type="button"
               size="lg"
@@ -1015,11 +989,11 @@ export function NewProjectClient({
               {savingSetup ? (
                 <>
                   <Loader2 className="h-4 w-4 animate-spin" />
-                  Saving Setup…
+                  Saving…
                 </>
               ) : (
                 <>
-                  Continue to Step 02 · Your Idea
+                  Continue to Your Idea
                   <ArrowRight className="h-4 w-4" />
                 </>
               )}
@@ -1032,25 +1006,24 @@ export function NewProjectClient({
       {/* STEP 02 — YOUR APP IDEA / SPEC UPLOAD                               */}
       {/* =================================================================== */}
       {step === "idea" && (
-        <div key="step-idea" className="animate-step-in space-y-6">
+        <div key="step-idea" className="animate-step-in space-y-5">
           <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
-            <div className="space-y-1.5">
+            <div className="space-y-1">
               <p className="font-mono text-xs uppercase tracking-widest text-primary">
-                02 · Your App Idea
+                02 · Your Idea
               </p>
               <h1 className="text-2xl font-bold tracking-tight sm:text-3xl">
-                Share what you want to build
+                What do you want to build?
               </h1>
               <p className="text-sm text-muted-foreground">
-                Write a short description or upload a Word, PDF, Markdown, or
-                text document. Everything is saved to your account.
+                Write a few sentences or upload a document.
               </p>
             </div>
 
             <button
               type="button"
               onClick={() => setStep("setup")}
-              className="inline-flex cursor-pointer items-center gap-1.5 self-start rounded-lg border border-border bg-card px-3 py-2 text-xs text-muted-foreground transition-colors hover:border-[var(--border-strong)] hover:text-foreground sm:self-auto"
+              className="inline-flex cursor-pointer items-center gap-1.5 self-start rounded-lg border border-border bg-card px-3 py-1.5 text-xs text-muted-foreground transition-colors hover:border-[var(--border-strong)] hover:text-foreground sm:self-auto"
             >
               <SlidersHorizontal className="h-3.5 w-3.5 text-primary" />
               <span>
@@ -1066,11 +1039,11 @@ export function NewProjectClient({
           {/* Inline Key Reminder ONLY if user skipped entering a key in Step 01 */}
           {!hasReadyKey && (
             <Card className="border-primary/30 bg-card">
-              <CardContent className="space-y-3 p-4 sm:p-5">
+              <CardContent className="space-y-2.5 p-4">
                 <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
                   <span className="inline-flex items-center gap-2 font-semibold text-foreground">
                     <KeyRound className="h-3.5 w-3.5 text-primary" />
-                    Paste your {providerMeta.name} API key to run analysis
+                    Paste your {providerMeta.name} key to continue
                   </span>
                   <a
                     href={providerMeta.docsUrl}
@@ -1094,9 +1067,9 @@ export function NewProjectClient({
           )}
 
           <Card className="bg-card">
-            <CardContent className="space-y-4 p-5 sm:p-6">
-              {/* Upload + Sample Idea Chips */}
-              <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+            <CardContent className="space-y-3.5 p-4 sm:p-5">
+              {/* Upload + Compact Sample Chips */}
+              <div className="flex flex-wrap items-center justify-between gap-2">
                 <div className="flex flex-wrap items-center gap-2">
                   <input
                     ref={fileInputRef}
@@ -1117,17 +1090,17 @@ export function NewProjectClient({
                     size="sm"
                     disabled={isUploading || isBusy}
                     onClick={() => fileInputRef.current?.click()}
-                    className="h-9"
+                    className="h-8 text-xs"
                   >
                     {isUploading ? (
                       <>
                         <Loader2 className="h-3.5 w-3.5 animate-spin text-primary" />
-                        Reading document…
+                        Reading…
                       </>
                     ) : (
                       <>
                         <FileUp className="h-3.5 w-3.5 text-primary" />
-                        Upload .docx, .pdf, .md, .txt
+                        Upload doc
                       </>
                     )}
                   </Button>
@@ -1137,7 +1110,7 @@ export function NewProjectClient({
                       variant="default"
                       className="gap-1.5 font-mono text-[11px]"
                     >
-                      <span className="max-w-[180px] truncate">
+                      <span className="max-w-[160px] truncate">
                         {sourceFileName}
                       </span>
                       <button
@@ -1158,24 +1131,32 @@ export function NewProjectClient({
 
                 <div className="flex flex-wrap items-center gap-1.5">
                   <span className="text-[11px] text-muted-foreground">
-                    Sample ideas:
+                    Try:
                   </span>
-                  {SAMPLE_SPECS.map((sample) => (
-                    <button
-                      key={sample.id}
-                      type="button"
-                      disabled={isBusy}
-                      onClick={() => {
-                        setSpecText(sample.specText);
-                        setSourceFileName(null);
-                        setSourceFileKey(null);
-                        setSourceFileSize(null);
-                      }}
-                      className="cursor-pointer rounded-md border border-border bg-secondary/50 px-2.5 py-1 text-[11px] font-medium text-foreground transition-colors hover:border-primary/40 hover:bg-accent hover:text-accent-foreground"
-                    >
-                      {sample.title}
-                    </button>
-                  ))}
+                  {SAMPLE_SPECS.map((sample) => {
+                    const shortLabel =
+                      sample.id === "hospital-management"
+                        ? "Clinic App"
+                        : sample.id === "church-community-insforge"
+                          ? "Community Hub"
+                          : "Invoice API";
+                    return (
+                      <button
+                        key={sample.id}
+                        type="button"
+                        disabled={isBusy}
+                        onClick={() => {
+                          setSpecText(sample.specText);
+                          setSourceFileName(null);
+                          setSourceFileKey(null);
+                          setSourceFileSize(null);
+                        }}
+                        className="cursor-pointer rounded-md border border-border bg-secondary/50 px-2 py-1 text-[11px] font-medium text-foreground transition-colors hover:border-primary/40 hover:bg-accent hover:text-accent-foreground"
+                      >
+                        {shortLabel}
+                      </button>
+                    );
+                  })}
                 </div>
               </div>
 
@@ -1190,43 +1171,57 @@ export function NewProjectClient({
                 <textarea
                   value={specText}
                   onChange={(e) => setSpecText(e.target.value)}
-                  rows={11}
-                  placeholder="Describe your app idea, who uses it, core workflows, and any preferred tech stack or integrations…"
-                  className="w-full resize-y rounded-xl border border-input bg-background p-4 text-base leading-relaxed text-foreground placeholder:text-muted-foreground/55 focus:border-primary focus:outline-none focus:ring-2 focus:ring-ring sm:text-sm"
+                  rows={8}
+                  placeholder="Describe your app idea, who uses it, and the main things users do…"
+                  className="w-full resize-y rounded-xl border border-input bg-background p-3.5 text-base leading-relaxed text-foreground placeholder:text-muted-foreground/55 focus:border-primary focus:outline-none focus:ring-2 focus:ring-ring sm:text-sm"
                 />
               )}
 
-              {/* Optional Design Inspiration URLs or Style Notes (feeds /design-system) */}
-              <div className="space-y-2 rounded-xl border border-border bg-secondary/25 p-4">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <label
-                    htmlFor="design-inspiration-input"
-                    className="inline-flex items-center gap-2 text-xs font-semibold text-foreground"
-                  >
-                    <Palette className="h-3.5 w-3.5 text-primary" />
-                    Design Inspiration URLs or Style Notes
-                  </label>
-                  <Badge variant="outline" className="text-[10px]">
-                    Optional · Powers /design-system
-                  </Badge>
+              {/* Progressive Disclosure for Optional Design Inspiration */}
+              {!showInspiration && inspirationText.trim().length === 0 ? (
+                <button
+                  type="button"
+                  onClick={() => setShowInspiration(true)}
+                  className="inline-flex cursor-pointer items-center gap-1.5 text-xs font-medium text-muted-foreground transition-colors hover:text-foreground"
+                >
+                  <Palette className="h-3.5 w-3.5 text-primary" />
+                  <span>
+                    + Add design inspiration link or style notes (optional)
+                  </span>
+                </button>
+              ) : (
+                <div className="space-y-2 rounded-xl border border-border bg-secondary/25 p-3.5">
+                  <div className="flex items-center justify-between gap-2">
+                    <label
+                      htmlFor="design-inspiration-input"
+                      className="inline-flex items-center gap-1.5 text-xs font-semibold text-foreground"
+                    >
+                      <Palette className="h-3.5 w-3.5 text-primary" />
+                      Design Inspiration (Optional)
+                    </label>
+                    {inspirationText.trim().length === 0 && (
+                      <button
+                        type="button"
+                        onClick={() => setShowInspiration(false)}
+                        className="cursor-pointer text-[11px] text-muted-foreground hover:text-foreground"
+                      >
+                        Hide
+                      </button>
+                    )}
+                  </div>
+                  <textarea
+                    id="design-inspiration-input"
+                    value={inspirationText}
+                    onChange={(e) => setInspirationText(e.target.value)}
+                    rows={2}
+                    disabled={isBusy}
+                    placeholder={
+                      "Paste 1–2 reference URLs (e.g. https://linear.app) or describe colors & feel…"
+                    }
+                    className="w-full resize-y rounded-lg border border-input bg-background px-3 py-2 text-base leading-relaxed text-foreground placeholder:text-muted-foreground/55 focus:border-primary focus:outline-none focus:ring-2 focus:ring-ring sm:text-xs"
+                  />
                 </div>
-                <p className="text-xs leading-relaxed text-muted-foreground">
-                  Paste 1–2 website or app links whose feel, contrast, and
-                  motion you love—or leave blank for a tailored default design
-                  system (skipped automatically for headless APIs &amp; CLIs).
-                </p>
-                <textarea
-                  id="design-inspiration-input"
-                  value={inspirationText}
-                  onChange={(e) => setInspirationText(e.target.value)}
-                  rows={2}
-                  disabled={isBusy}
-                  placeholder={
-                    "https://linear.app\nCrisp 1px borders, warm daylight mode + obsidian dark mode, zero native dropdowns"
-                  }
-                  className="w-full resize-y rounded-lg border border-input bg-background px-3.5 py-2.5 text-base leading-relaxed text-foreground placeholder:text-muted-foreground/55 focus:border-primary focus:outline-none focus:ring-2 focus:ring-ring sm:text-xs"
-                />
-              </div>
+              )}
             </CardContent>
           </Card>
 

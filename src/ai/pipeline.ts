@@ -161,7 +161,10 @@ export async function analyzeSpecification(params: {
     temperature: 0.2,
   });
 
-  return clarificationRoundSchema.parse(object);
+  return clarificationRoundSchema.parse({
+    ...object,
+    roundNumber: params.roundNumber,
+  });
 }
 
 export async function generateProjectBlueprint(params: {

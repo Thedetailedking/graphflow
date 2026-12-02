@@ -43,7 +43,16 @@ export const coreWorkflowSchema = z.object({
 export const stackPackageSchema = z.object({
   name: nonEmptyString,
   purpose: nonEmptyString,
-  officialDocsUrl: z.string().url().optional(),
+  // WHY: Avoid z.string().url() here because zod-to-json-schema emits format: "uri",
+  // which Google Gemini's response_schema API rejects with 400 Bad Request.
+  officialDocsUrl: z
+    .string()
+    .trim()
+    .min(1)
+    .refine((val) => /^https?:\/\/\S+$/i.test(val), {
+      message: "Official docs URL must start with http:// or https://",
+    })
+    .optional(),
 });
 
 export const verificationCommandsSchema = z.object({
@@ -199,7 +208,13 @@ export const projectBlueprintSchema = z
     workflowConfig: z.object({
       graphifyMode: z.literal("ast-zero-credit"),
       requireFreshSubagentReview: z.boolean(),
-      requireAntiFalsificationAudit: z.literal(true),
+      // WHY: Google Gemini's response_schema rejects non-string enum/const values (like boolean true).
+      // Using z.boolean().refine(...) emits { type: "boolean" } in JSON Schema while preserving strict type `true`.
+      requireAntiFalsificationAudit: z
+        .boolean()
+        .refine((val): val is true => val === true, {
+          message: "requireAntiFalsificationAudit must be true.",
+        }),
       sharedContentionPaths: z
         .array(nonEmptyString)
         .default([
@@ -318,7 +333,16 @@ export const clarificationQuestionSchema = z
   });
 
 export const clarificationRoundSchema = z.object({
-  roundNumber: z.union([z.literal(1), z.literal(2)]),
+  // WHY: Google Gemini's response_schema only permits enum on TYPE_STRING (never numbers).
+  // z.union([z.literal(1), z.literal(2)]) produced numeric enum [1, 2] and 400 errors on Gemini.
+  roundNumber: z
+    .number()
+    .int()
+    .min(1)
+    .max(2)
+    .refine((n): n is 1 | 2 => n === 1 || n === 2, {
+      message: "roundNumber must be 1 or 2.",
+    }),
   summary: nonEmptyString,
   detectedDecisions: z.array(nonEmptyString),
   questions: z.array(clarificationQuestionSchema).max(6),

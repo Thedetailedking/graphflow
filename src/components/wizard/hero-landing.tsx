@@ -130,7 +130,7 @@ export function HeroLanding({
             </span>
             <span className="inline-flex items-center gap-1.5">
               <Layers className="h-3.5 w-3.5 shrink-0 text-primary" />
-              T3 Code, Codex, Antigravity &amp; Claude Code
+              VS Code, T3 Code, Codex, Claude Code &amp; Antigravity
             </span>
           </div>
         </div>

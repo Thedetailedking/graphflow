@@ -1,3 +1,4 @@
+import { zodSchema } from "ai";
 import { MockLanguageModelV1 } from "ai/test";
 import JSZip from "jszip";
 import { describe, expect, it } from "vitest";
@@ -8,7 +9,13 @@ import {
   sanitizeAiError,
   tweakProjectBlueprint,
 } from "@/ai";
-import { createBlueprintFromPreset, type ClarificationRound } from "@/domain";
+import {
+  AGENT_TARGETS,
+  clarificationRoundSchema,
+  createBlueprintFromPreset,
+  projectBlueprintSchema,
+  type ClarificationRound,
+} from "@/domain";
 import { renderProjectBundle } from "@/engine";
 import { BundleExportError, packageBundleAsZip } from "@/export";
 import {
@@ -292,6 +299,59 @@ describe("Phase 3 — Stateless BYOK AI Pipeline", () => {
     );
     expect(tokensFile?.content).toContain("https://linear.app");
     expect(tokensFile?.content).toContain("Calm high-contrast daylight mode");
+  });
+
+  it("produces Gemini-compatible JSON schemas (zero numeric/boolean enums or unsupported uri formats) and supports VS Code target", () => {
+    expect(AGENT_TARGETS.vscode.name).toBe("VS Code");
+    expect(AGENT_TARGETS.vscode.primaryInstructionFile).toBe("AGENTS.md");
+
+    function collectSchemaViolations(
+      node: unknown,
+      path = "$",
+    ): string[] {
+      if (!node || typeof node !== "object") return [];
+      const violations: string[] = [];
+      const record = node as Record<string, unknown>;
+
+      if ("const" in record && typeof record.const !== "string") {
+        violations.push(
+          `${path}.const has non-string value ${JSON.stringify(record.const)}`,
+        );
+      }
+      if (Array.isArray(record.enum)) {
+        for (const val of record.enum) {
+          if (typeof val !== "string") {
+            violations.push(
+              `${path}.enum contains non-string value ${JSON.stringify(val)}`,
+            );
+          }
+        }
+      }
+      if (record.format === "uri") {
+        violations.push(`${path}.format uses unsupported 'uri' format`);
+      }
+
+      for (const [key, child] of Object.entries(record)) {
+        if (Array.isArray(child)) {
+          child.forEach((item, idx) => {
+            violations.push(
+              ...collectSchemaViolations(item, `${path}.${key}[${idx}]`),
+            );
+          });
+        } else if (child && typeof child === "object") {
+          violations.push(
+            ...collectSchemaViolations(child, `${path}.${key}`),
+          );
+        }
+      }
+      return violations;
+    }
+
+    const clarifyJsonSchema = zodSchema(clarificationRoundSchema).jsonSchema;
+    const blueprintJsonSchema = zodSchema(projectBlueprintSchema).jsonSchema;
+
+    expect(collectSchemaViolations(clarifyJsonSchema)).toEqual([]);
+    expect(collectSchemaViolations(blueprintJsonSchema)).toEqual([]);
   });
 
   it("sanitizes provider errors and redacts raw API keys", () => {
