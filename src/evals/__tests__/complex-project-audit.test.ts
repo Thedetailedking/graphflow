@@ -451,14 +451,36 @@ describe("Complex Multi-Tenant Enterprise Project Stress-Test (REGI-Grade Audit)
     expect(byPath.get(".agents/skills/remember/SKILL.md")).toContain(
       "/remember restore",
     );
+    expect(byPath.get(".agents/skills/remember/SKILL.md")).toContain(
+      "/remember rule",
+    );
     expect(byPath.get(".agents/skills/imprint/SKILL.md")).toContain(
       "Audit Mode",
     );
     expect(byPath.get(".agents/skills/ui-refine/SKILL.md")).toContain(
       "Pass 1 — Information Architecture",
     );
-    expect(byPath.get(".agents/skills/performance-review/SKILL.md")).toContain(
+    expect(byPath.get(".agents/skills/design-system/SKILL.md")).toContain(
+      "8 UI/UX Craft Layers",
+    );
+    expect(byPath.get(".agents/skills/diagnose/SKILL.md")).toContain(
       "Revert immediately",
+    );
+    expect(byPath.get(".agents/skills/diagnose/SKILL.md")).toContain(
+      "Red-Capable",
+    );
+    expect(byPath.get(".agents/skills/verify/SKILL.md")).toContain(
+      "/verify cli",
+    );
+    expect(byPath.get(".agents/skills/verify/features/README.md")).toContain(
+      "/verify maintain",
+    );
+    expect(byPath.get("AGENTS.md")).toContain("Compounding Trust Ratchet");
+    expect(byPath.get("context/code-standards.md")).toContain(
+      "Cut Narration & Slop Comments",
+    );
+    expect(byPath.has(".agents/skills/performance-review/SKILL.md")).toBe(
+      false,
     );
 
     // 4. Package as real ZIP and verify archive integrity

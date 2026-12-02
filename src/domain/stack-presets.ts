@@ -1,16 +1,76 @@
 import { z } from "zod";
 
+export const PLATFORM_SURFACE_IDS = [
+  "web",
+  "mobile",
+  "desktop",
+  "cli",
+  "api",
+] as const;
+
+export const platformSurfaceSchema = z.enum(PLATFORM_SURFACE_IDS);
+export type PlatformSurface = z.infer<typeof platformSurfaceSchema>;
+
 export const STACK_PRESET_IDS = [
   "nextjs-supabase",
   "nextjs-insforge",
-  "python-fastapi",
   "expo-supabase",
+  "tauri-desktop",
+  "node-cli",
+  "python-fastapi",
   "go-api",
   "custom",
 ] as const;
 
 export const stackPresetIdSchema = z.enum(STACK_PRESET_IDS);
 export type StackPresetId = z.infer<typeof stackPresetIdSchema>;
+
+export function inferPlatformSurface(params: {
+  presetId: StackPresetId;
+  hasUi: boolean;
+  framework?: string;
+  deployment?: string;
+}): PlatformSurface {
+  switch (params.presetId) {
+    case "nextjs-supabase":
+    case "nextjs-insforge":
+      return "web";
+    case "expo-supabase":
+      return "mobile";
+    case "tauri-desktop":
+      return "desktop";
+    case "node-cli":
+      return "cli";
+    case "python-fastapi":
+    case "go-api":
+      return "api";
+    case "custom": {
+      const combined = `${params.framework ?? ""} ${params.deployment ?? ""}`.toLowerCase();
+      if (
+        /\b(tauri|electron|wails|wpf|winui|appkit|gtk|qt|desktop)\b/.test(
+          combined,
+        )
+      ) {
+        return "desktop";
+      }
+      if (
+        /\b(expo|react native|flutter|swiftui|ios|android|kotlin|capacitor)\b/.test(
+          combined,
+        )
+      ) {
+        return "mobile";
+      }
+      if (
+        /\b(cli|commander|clack|oclif|cobra|typer|click|tui|terminal)\b/.test(
+          combined,
+        )
+      ) {
+        return "cli";
+      }
+      return params.hasUi ? "web" : "api";
+    }
+  }
+}
 
 export interface CompanionSkillSpec {
   id: string;
@@ -57,6 +117,7 @@ export interface StackPackageRef {
 export interface StackPreset {
   id: StackPresetId;
   name: string;
+  surface: PlatformSurface;
   summary: string;
   whyRecommended: string;
   bestFor: string;
@@ -83,6 +144,7 @@ export const STACK_PRESETS: Record<StackPresetId, StackPreset> = {
   "nextjs-supabase": {
     id: "nextjs-supabase",
     name: "Next.js + TypeScript + Tailwind/shadcn + Supabase",
+    surface: "web",
     summary:
       "Full-stack TypeScript web app with App Router, Tailwind CSS, shadcn/ui, and Supabase Postgres + Auth.",
     whyRecommended:
@@ -157,6 +219,7 @@ export const STACK_PRESETS: Record<StackPresetId, StackPreset> = {
   "nextjs-insforge": {
     id: "nextjs-insforge",
     name: "Next.js + TypeScript + Tailwind/shadcn + InsForge",
+    surface: "web",
     summary:
       "Full-stack TypeScript web app paired with InsForge backend-as-a-service (database, auth, functions, storage).",
     whyRecommended:
@@ -221,74 +284,10 @@ export const STACK_PRESETS: Record<StackPresetId, StackPreset> = {
       ],
     },
   },
-  "python-fastapi": {
-    id: "python-fastapi",
-    name: "Python + FastAPI + PostgreSQL",
-    summary:
-      "Typed Python backend API or data/AI service with FastAPI, Pydantic v2, SQLAlchemy/SQLModel, and pytest.",
-    whyRecommended:
-      "FastAPI provides automatic OpenAPI docs, strict Pydantic validation, and first-class compatibility with Python AI/data libraries.",
-    bestFor: "REST APIs, AI/ML backends, automation engines, and headless services",
-    hasUi: false,
-    language: "Python 3.12+ (strict typing)",
-    framework: "FastAPI",
-    database: "PostgreSQL (SQLAlchemy 2.0 + Alembic migrations)",
-    auth: "JWT / OAuth2 bearer auth with server-side RBAC",
-    deployment: "Docker / Railway / Fly.io",
-    verificationCommands: {
-      install: "uv sync",
-      dev: "uv run fastapi dev app/main.py",
-      typecheck: "uv run mypy app tests",
-      lint: "uv run ruff check app tests",
-      test: "uv run pytest",
-      build: "uv run python -m compileall app",
-    },
-    defaultPackages: [
-      {
-        name: "fastapi",
-        purpose: "Async Python web framework with OpenAPI generation",
-        officialDocsUrl: "https://fastapi.tiangolo.com",
-      },
-      {
-        name: "pydantic",
-        purpose: "Strict request/response and settings validation",
-        officialDocsUrl: "https://docs.pydantic.dev",
-      },
-      {
-        name: "pytest",
-        purpose: "Automated unit and API integration test runner",
-        officialDocsUrl: "https://docs.pytest.org",
-      },
-    ],
-    gitignorePatterns: [
-      "__pycache__/",
-      ".venv/",
-      ".pytest_cache/",
-      ".mypy_cache/",
-      ".ruff_cache/",
-      ".env",
-      ".env.*",
-      "!.env.example",
-    ],
-    companionSkills: [...UNIVERSAL_COMPANION_SKILLS],
-    defaultCodeStandards: {
-      namingConventions: [
-        "Use snake_case for modules, functions, and variables; PascalCase for classes and Pydantic models; UPPER_SNAKE_CASE for constants.",
-      ],
-      typingAndValidationRules: [
-        "Annotate all function parameters and return types; validate all request, response, and config boundaries with Pydantic v2.",
-      ],
-      errorHandlingRules: [
-        "Raise domain-specific exceptions mapped to clean HTTP status codes; never expose raw SQL tracebacks or secrets in responses.",
-      ],
-      testingRules: [
-        "Test routes, domain services, and authorization guards with pytest and isolated test fixtures.",
-      ],
-    },
-  },
   "expo-supabase": {
     id: "expo-supabase",
     name: "Expo (React Native) + TypeScript + Supabase",
+    surface: "mobile",
     summary:
       "Cross-platform iOS and Android mobile app using Expo Router, TypeScript, and Supabase.",
     whyRecommended:
@@ -352,9 +351,205 @@ export const STACK_PRESETS: Record<StackPresetId, StackPreset> = {
       ],
     },
   },
+  "tauri-desktop": {
+    id: "tauri-desktop",
+    name: "Tauri v2 + React/TypeScript + Rust + SQLite",
+    surface: "desktop",
+    summary:
+      "Lightweight native desktop application for Windows, macOS, and Linux with a React/Tailwind UI and Rust/SQLite core.",
+    whyRecommended:
+      "Produces tiny, fast native desktop installers (~10MB) with full local filesystem/SQLite power and familiar TypeScript UI.",
+    bestFor: "Desktop apps for Windows, macOS, and Linux (offline-first tools, editors, utilities)",
+    hasUi: true,
+    language: "TypeScript (strict) + Rust",
+    framework: "Tauri v2 + React + Vite",
+    styling: "Tailwind CSS + shadcn/ui + Lucide icons",
+    database: "Local SQLite (rusqlite / sqlx migrations)",
+    auth: "Local OS keychain / optional cloud sync token",
+    deployment: "Tauri Bundler (.msi, .dmg, .AppImage) + GitHub Releases",
+    verificationCommands: {
+      install: "pnpm install",
+      dev: "pnpm tauri dev",
+      typecheck: "pnpm tsc --noEmit",
+      lint: "pnpm lint",
+      test: "pnpm test && cargo test --manifest-path src-tauri/Cargo.toml",
+      build: "pnpm build && cargo check --manifest-path src-tauri/Cargo.toml",
+    },
+    defaultPackages: [
+      {
+        name: "@tauri-apps/api",
+        purpose: "Typed IPC bridge between React UI and Rust desktop commands",
+        officialDocsUrl: "https://v2.tauri.app",
+      },
+      {
+        name: "zod",
+        purpose: "Runtime validation across IPC command payloads and imported files",
+        officialDocsUrl: "https://zod.dev",
+      },
+      {
+        name: "tailwindcss",
+        purpose: "Desktop UI styling aligned with ui-tokens.md",
+        officialDocsUrl: "https://tailwindcss.com/docs",
+      },
+    ],
+    gitignorePatterns: [
+      "node_modules/",
+      "dist/",
+      "src-tauri/target/",
+      ".env",
+      ".env.*",
+      "!.env.example",
+    ],
+    companionSkills: [...UNIVERSAL_COMPANION_SKILLS],
+    defaultCodeStandards: {
+      namingConventions: [
+        "Use kebab-case for TypeScript files, PascalCase for React components, and snake_case for Rust modules and Tauri commands.",
+      ],
+      typingAndValidationRules: [
+        "Keep a single typed IPC adapter in TypeScript mirroring Rust command structs; validate untrusted file/IPC inputs before mutating SQLite.",
+      ],
+      errorHandlingRules: [
+        "Return structured, serializable error enums from Rust commands (`Result<T, AppError>`) rather than panicking (`unwrap()`).",
+      ],
+      testingRules: [
+        "Test core domain and SQLite state transitions via `cargo test` and TypeScript service seams via Vitest without requiring GUI clicks.",
+      ],
+    },
+  },
+  "node-cli": {
+    id: "node-cli",
+    name: "TypeScript (Node.js) CLI + Commander/Clack + Vitest",
+    surface: "cli",
+    summary:
+      "Fast, cross-platform command-line tool or developer automation CLI supporting both interactive prompts and non-interactive `--json` flags.",
+    whyRecommended:
+      "TypeScript CLIs distribute effortlessly via `npx` / `npm` and are 100% deterministic to test in isolated temp directories.",
+    bestFor: "Developer CLIs, scaffolding tools, local automation, and terminal workflows",
+    hasUi: false,
+    language: "TypeScript (strict, Node.js 20+)",
+    framework: "Commander + @clack/prompts (built with tsup)",
+    database: "Local config / JSON / SQLite state files",
+    auth: "OS config token / environment variable credentials",
+    deployment: "npm Registry (`npx`) / standalone binaries",
+    verificationCommands: {
+      install: "pnpm install",
+      dev: "pnpm tsx src/cli.ts --help",
+      typecheck: "pnpm tsc --noEmit",
+      lint: "pnpm lint",
+      test: "pnpm test",
+      build: "pnpm build",
+    },
+    defaultPackages: [
+      {
+        name: "commander",
+        purpose: "Structured subcommands, flags, `--help`, and exit-code handling",
+        officialDocsUrl: "https://github.com/tj/commander.js",
+      },
+      {
+        name: "zod",
+        purpose: "Strict validation for CLI flags, config files, and API payloads",
+        officialDocsUrl: "https://zod.dev",
+      },
+      {
+        name: "vitest",
+        purpose: "Deterministic CLI execution & isolated temp-directory integration tests",
+        officialDocsUrl: "https://vitest.dev",
+      },
+    ],
+    gitignorePatterns: [
+      "node_modules/",
+      "dist/",
+      ".env",
+      ".env.*",
+      "!.env.example",
+      "*.tsbuildinfo",
+    ],
+    companionSkills: [...UNIVERSAL_COMPANION_SKILLS],
+    defaultCodeStandards: {
+      namingConventions: [
+        "Use kebab-case for CLI flags, subcommands, and source filenames; camelCase for functions and variables.",
+      ],
+      typingAndValidationRules: [
+        "Support non-interactive flags (`--yes`, `--json`) alongside interactive prompts so scripts and agents can run every command unattended.",
+      ],
+      errorHandlingRules: [
+        "Write human errors to `stderr`, structured output to `stdout`, return non-zero exit codes on failure, and never print secrets.",
+      ],
+      testingRules: [
+        "Execute real CLI subcommands against isolated temporary directories and assert exit codes, stdout, stderr, and written files.",
+      ],
+    },
+  },
+  "python-fastapi": {
+    id: "python-fastapi",
+    name: "Python + FastAPI + PostgreSQL",
+    surface: "api",
+    summary:
+      "Typed Python backend API or data/AI service with FastAPI, Pydantic v2, SQLAlchemy/SQLModel, and pytest.",
+    whyRecommended:
+      "FastAPI provides automatic OpenAPI docs, strict Pydantic validation, and first-class compatibility with Python AI/data libraries.",
+    bestFor: "REST APIs, AI/ML backends, automation engines, and headless services",
+    hasUi: false,
+    language: "Python 3.12+ (strict typing)",
+    framework: "FastAPI",
+    database: "PostgreSQL (SQLAlchemy 2.0 + Alembic migrations)",
+    auth: "JWT / OAuth2 bearer auth with server-side RBAC",
+    deployment: "Docker / Railway / Fly.io",
+    verificationCommands: {
+      install: "uv sync",
+      dev: "uv run fastapi dev app/main.py",
+      typecheck: "uv run mypy app tests",
+      lint: "uv run ruff check app tests",
+      test: "uv run pytest",
+      build: "uv run python -m compileall app",
+    },
+    defaultPackages: [
+      {
+        name: "fastapi",
+        purpose: "Async Python web framework with OpenAPI generation",
+        officialDocsUrl: "https://fastapi.tiangolo.com",
+      },
+      {
+        name: "pydantic",
+        purpose: "Strict request/response and settings validation",
+        officialDocsUrl: "https://docs.pydantic.dev",
+      },
+      {
+        name: "pytest",
+        purpose: "Automated unit and API integration test runner",
+        officialDocsUrl: "https://docs.pytest.org",
+      },
+    ],
+    gitignorePatterns: [
+      "__pycache__/",
+      ".venv/",
+      ".pytest_cache/",
+      ".mypy_cache/",
+      ".ruff_cache/",
+      ".env",
+      ".env.*",
+      "!.env.example",
+    ],
+    companionSkills: [...UNIVERSAL_COMPANION_SKILLS],
+    defaultCodeStandards: {
+      namingConventions: [
+        "Use snake_case for modules, functions, and variables; PascalCase for classes and Pydantic models; UPPER_SNAKE_CASE for constants.",
+      ],
+      typingAndValidationRules: [
+        "Annotate all function parameters and return types; validate all request, response, and config boundaries with Pydantic v2.",
+      ],
+      errorHandlingRules: [
+        "Raise domain-specific exceptions mapped to clean HTTP status codes; never expose raw SQL tracebacks or secrets in responses.",
+      ],
+      testingRules: [
+        "Test routes, domain services, and authorization guards with pytest and isolated test fixtures.",
+      ],
+    },
+  },
   "go-api": {
     id: "go-api",
     name: "Go + Standard HTTP/Chi + PostgreSQL",
+    surface: "api",
     summary:
       "Lean, fast, statically compiled Go backend service or CLI with minimal dependencies.",
     whyRecommended:
@@ -406,10 +601,11 @@ export const STACK_PRESETS: Record<StackPresetId, StackPreset> = {
   custom: {
     id: "custom",
     name: "Custom Stack",
+    surface: "web",
     summary: "Bring your own language, framework, database, and deployment target.",
     whyRecommended:
       "Use this when your specification explicitly requires a stack outside the curated presets.",
-    bestFor: "Specialized stacks, existing team standards, or niche runtimes",
+    bestFor: "Specialized stacks, Flutter/Swift/Kotlin, Electron, or existing team standards",
     hasUi: true,
     language: "TypeScript",
     framework: "Custom",

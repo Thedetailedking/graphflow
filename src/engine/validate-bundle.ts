@@ -23,15 +23,18 @@ const CORE_REQUIRED_PATHS = [
   ".graph/runs/.gitkeep",
   ".agents/skills/architect/SKILL.md",
   ".agents/skills/graph/SKILL.md",
+  ".agents/skills/verify/SKILL.md",
+  ".agents/skills/verify/features/README.md",
+  ".agents/skills/diagnose/SKILL.md",
   ".agents/skills/review/SKILL.md",
   ".agents/skills/remember/SKILL.md",
-  ".agents/skills/performance-review/SKILL.md",
 ] as const;
 
 const UI_CONDITIONAL_PATHS = [
   "context/ui-tokens.md",
   "context/ui-rules.md",
   "context/ui-registry.md",
+  ".agents/skills/design-system/SKILL.md",
   ".agents/skills/imprint/SKILL.md",
   ".agents/skills/ui-refine/SKILL.md",
 ] as const;
@@ -39,9 +42,11 @@ const UI_CONDITIONAL_PATHS = [
 const KNOWN_WORKFLOW_SKILLS = [
   "architect",
   "graph",
+  "verify",
+  "diagnose",
   "review",
   "remember",
-  "performance-review",
+  "design-system",
   "imprint",
   "ui-refine",
 ] as const;
@@ -50,7 +55,9 @@ const BACKTICK_PATH_REGEX =
   /`((?:START-HERE\.md|AGENTS\.md|CLAUDE\.md|memory\.md|context\/[a-zA-Z0-9._/-]+|\.agents\/skills\/[a-zA-Z0-9._/-]+|\.claude\/skills\/[a-zA-Z0-9._/-]+))`/g;
 
 const WORKFLOW_SKILL_CALL_REGEX = new RegExp(
-  "`/(" + KNOWN_WORKFLOW_SKILLS.join("|") + ")(?:\\s+(?:save|restore))?`",
+  "`/(" +
+    KNOWN_WORKFLOW_SKILLS.join("|") +
+    ")(?:\\s+(?:save|restore|rule|cli|interactive|maintain))?`",
   "g",
 );
 
@@ -75,7 +82,7 @@ function stackTextCorpus(bundle: GeneratedBundle): string {
  * Stage C — Deterministic Static Validator.
  * Verifies file completeness, Living Ledger Day-0 cleanliness, skill role boundaries,
  * cross-reference integrity, CLAUDE.md / .claude/skills mirroring, UI consistency,
- * Graphify/Ponytail/Anti-Falsification guarantees, and stack contradiction absence.
+ * Compounding Trust Ratchet, CLI-first /verify, /diagnose, and stack contradiction absence.
  */
 export function validateGeneratedBundle(
   bundle: GeneratedBundle,
@@ -166,15 +173,18 @@ export function validateGeneratedBundle(
   if (uiConsistent) {
     passedChecks.push(
       bundle.blueprint.stack.hasUi
-        ? "UI tokens, UI rules, UI registry, /imprint & /ui-refine wired consistently"
+        ? "UI tokens, UI rules, UI registry, /design-system, /imprint & /ui-refine wired consistently"
         : "Headless/non-UI mode cleanly omits all UI files and UI skills",
     );
   }
 
-  // 3. CLAUDE.md and .claude/skills mirror consistency
+  // 3. CLAUDE.md and .claude/skills mirror consistency (including nested features/ files)
   const layout = resolveAgentLayout(bundle.blueprint.agentTargets);
-  const agentSkillFiles = bundle.files.filter(
-    (f) => f.path.startsWith(".agents/skills/") && f.path.endsWith("/SKILL.md"),
+  const allAgentSkillTreeFiles = bundle.files.filter((f) =>
+    f.path.startsWith(".agents/skills/"),
+  );
+  const agentSkillEntryFiles = allAgentSkillTreeFiles.filter((f) =>
+    f.path.endsWith("/SKILL.md"),
   );
   const claudeSkillFiles = bundle.files.filter((f) =>
     f.path.startsWith(".claude/skills/"),
@@ -204,7 +214,7 @@ export function validateGeneratedBundle(
     }
 
     const expectedClaudePaths = new Set<string>();
-    for (const skillFile of agentSkillFiles) {
+    for (const skillFile of allAgentSkillTreeFiles) {
       const mirrorPath = skillFile.path.replace(
         /^\.agents\/skills\//,
         ".claude/skills/",
@@ -272,7 +282,7 @@ export function validateGeneratedBundle(
 
   // 4. Cross-reference & skill invocation integrity across all Markdown files
   const installedSkillIds = new Set(
-    agentSkillFiles
+    agentSkillEntryFiles
       .map((f) => f.path.match(/^\.agents\/skills\/([^/]+)\/SKILL\.md$/)?.[1])
       .filter((id): id is string => Boolean(id)),
   );
@@ -387,11 +397,45 @@ export function validateGeneratedBundle(
     }
   }
 
+  const verifySkill = fileMap.get(".agents/skills/verify/SKILL.md");
+  if (
+    verifySkill &&
+    (!verifySkill.content.includes("/verify cli") ||
+      !verifySkill.content.includes("/verify interactive") ||
+      !verifySkill.content.includes("/verify maintain"))
+  ) {
+    ledgersAndSkillsValid = false;
+    issues.push({
+      code: "MISSING_VERIFY_MODES",
+      severity: "error",
+      filePath: ".agents/skills/verify/SKILL.md",
+      message:
+        "/verify skill must define '/verify cli', '/verify interactive', and '/verify maintain' modes.",
+    });
+  }
+
+  const diagnoseSkill = fileMap.get(".agents/skills/diagnose/SKILL.md");
+  if (
+    diagnoseSkill &&
+    (!diagnoseSkill.content.includes("Red-Capable") ||
+      !diagnoseSkill.content.includes("Revert immediately"))
+  ) {
+    ledgersAndSkillsValid = false;
+    issues.push({
+      code: "MISSING_DIAGNOSE_BRANCHES",
+      severity: "error",
+      filePath: ".agents/skills/diagnose/SKILL.md",
+      message:
+        "/diagnose skill must include both the Red-Capable bug loop and the 'Revert immediately' performance gate.",
+    });
+  }
+
   const rememberSkill = fileMap.get(".agents/skills/remember/SKILL.md");
   if (
     rememberSkill &&
     (!rememberSkill.content.includes("/remember save") ||
-      !rememberSkill.content.includes("/remember restore"))
+      !rememberSkill.content.includes("/remember restore") ||
+      !rememberSkill.content.includes("/remember rule"))
   ) {
     ledgersAndSkillsValid = false;
     issues.push({
@@ -399,7 +443,7 @@ export function validateGeneratedBundle(
       severity: "error",
       filePath: ".agents/skills/remember/SKILL.md",
       message:
-        "/remember skill must define both '/remember save' and '/remember restore' modes.",
+        "/remember skill must define '/remember save', '/remember restore', and '/remember rule' modes.",
     });
   }
 
@@ -425,6 +469,7 @@ export function validateGeneratedBundle(
       "graphify query",
       "context/progress-tracker.md",
       "context/code-standards.md",
+      "Compounding Trust Ratchet",
       "ponytail",
     ];
     for (const token of requiredTokens) {
@@ -445,6 +490,7 @@ export function validateGeneratedBundle(
     const cmds = bundle.blueprint.codeStandards.verificationCommands;
     const requiredReviewTokens = [
       "Anti-Falsification",
+      "Comment Hygiene",
       "PASS WITH ISSUES",
       "BLOCKED",
       "graphify query",
@@ -466,7 +512,7 @@ export function validateGeneratedBundle(
 
   if (ledgersAndSkillsValid) {
     passedChecks.push(
-      "Day-0 living ledgers, 6-state /graph machine, read-only /review & Graphify/Ponytail bootstrap verified",
+      "Day-0 living ledgers, Compounding Trust Ratchet, CLI-first /verify, /diagnose, /review & Graphify/Ponytail verified",
     );
   }
 

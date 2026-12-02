@@ -45,8 +45,15 @@ describe("Deterministic Template Engine & Static Validator", () => {
     expect(uiPaths.has("context/ui-tokens.md")).toBe(true);
     expect(uiPaths.has("context/ui-rules.md")).toBe(true);
     expect(uiPaths.has("context/ui-registry.md")).toBe(true);
+    expect(uiPaths.has(".agents/skills/design-system/SKILL.md")).toBe(true);
     expect(uiPaths.has(".agents/skills/imprint/SKILL.md")).toBe(true);
     expect(uiPaths.has(".agents/skills/ui-refine/SKILL.md")).toBe(true);
+    expect(uiPaths.has(".agents/skills/diagnose/SKILL.md")).toBe(true);
+    expect(uiPaths.has(".agents/skills/verify/SKILL.md")).toBe(true);
+    expect(uiPaths.has(".agents/skills/verify/features/README.md")).toBe(true);
+    expect(uiPaths.has(".agents/skills/performance-review/SKILL.md")).toBe(
+      false,
+    );
     expect(validateGeneratedBundle(uiBundle).valid).toBe(true);
 
     const apiBlueprint = createBlueprintFromPreset({
@@ -63,9 +70,69 @@ describe("Deterministic Template Engine & Static Validator", () => {
     expect(apiPaths.has("context/ui-tokens.md")).toBe(false);
     expect(apiPaths.has("context/ui-rules.md")).toBe(false);
     expect(apiPaths.has("context/ui-registry.md")).toBe(false);
+    expect(apiPaths.has(".agents/skills/design-system/SKILL.md")).toBe(false);
     expect(apiPaths.has(".agents/skills/imprint/SKILL.md")).toBe(false);
     expect(apiPaths.has(".agents/skills/ui-refine/SKILL.md")).toBe(false);
+    expect(apiPaths.has(".agents/skills/diagnose/SKILL.md")).toBe(true);
+    expect(apiPaths.has(".agents/skills/verify/SKILL.md")).toBe(true);
     expect(validateGeneratedBundle(apiBundle).valid).toBe(true);
+  });
+
+  it("renders surface-tailored /verify harnesses across web, mobile, desktop, cli, and api surfaces and injects inspiration sources", () => {
+    const surfaceExpectations = [
+      { presetId: "nextjs-insforge" as const, marker: "Playwright" },
+      { presetId: "expo-supabase" as const, marker: "Maestro" },
+      { presetId: "tauri-desktop" as const, marker: "cargo test" },
+      { presetId: "node-cli" as const, marker: "mkdtemp" },
+      { presetId: "python-fastapi" as const, marker: "HTTP/ASGI/httptest" },
+    ];
+
+    for (const { presetId, marker } of surfaceExpectations) {
+      const bp = createBlueprintFromPreset({
+        projectName: `Surface ${presetId}`,
+        tagline: "Multi-surface verification harness check",
+        overview: "Checks platform-specific verification guidance.",
+        presetId,
+        builderProfile: "intermediate",
+        agentTargets: ["t3-code"],
+      });
+      const bundle = renderProjectBundle(bp);
+      const verifySkill = bundle.files.find(
+        (f) => f.path === ".agents/skills/verify/SKILL.md",
+      )!;
+      expect(verifySkill.content).toContain(marker);
+      expect(
+        bundle.files.some((f) =>
+          f.path.startsWith(".claude/skills/verify/features/"),
+        ),
+      ).toBe(true);
+      expect(validateGeneratedBundle(bundle).valid).toBe(true);
+    }
+
+    const inspiredBp = createBlueprintFromPreset({
+      projectName: "Linear Craft App",
+      tagline: "High-precision issue tracker",
+      overview: "Web tracker with custom inspiration sources.",
+      presetId: "nextjs-supabase",
+      builderProfile: "intermediate",
+      agentTargets: ["t3-code"],
+    });
+    const withInspiration = {
+      ...inspiredBp,
+      ui: {
+        ...inspiredBp.ui!,
+        inspirationSources: [
+          "https://linear.app",
+          "Crisp 1px borders with zero native dropdowns",
+        ],
+      },
+    };
+    const inspiredBundle = renderProjectBundle(withInspiration);
+    const uiTokens = inspiredBundle.files.find(
+      (f) => f.path === "context/ui-tokens.md",
+    )!;
+    expect(uiTokens.content).toContain("https://linear.app");
+    expect(validateGeneratedBundle(inspiredBundle).valid).toBe(true);
   });
 
   it("mirrors CLAUDE.md and .claude/skills/* only when T3 Code or Claude Code is selected", () => {

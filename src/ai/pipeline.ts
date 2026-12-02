@@ -2,6 +2,7 @@ import { generateObject, type LanguageModelV1 } from "ai";
 import {
   clarificationRoundSchema,
   projectBlueprintSchema,
+  resolveStackSurface,
   slugifyProjectName,
   UNIVERSAL_COMPANION_SKILLS,
   type AgentTargetId,
@@ -30,15 +31,46 @@ export interface GeneratedWorkflowResult {
 }
 
 /**
+ * Parses a newline-delimited list of design inspiration URLs or style notes
+ * into a clean, deduplicated array capped at 8 entries.
+ */
+export function parseInspirationSources(
+  input?: string | readonly string[] | null,
+): string[] {
+  if (!input) {
+    return [];
+  }
+  const rawList = Array.isArray(input)
+    ? input
+    : String(input).split(/\r?\n/);
+
+  const seen = new Set<string>();
+  const cleaned: string[] = [];
+
+  for (const rawItem of rawList) {
+    const trimmed = rawItem.replace(/^[-*•\d.)\s]+/, "").trim();
+    if (!trimmed) continue;
+    const key = trimmed.toLowerCase();
+    if (seen.has(key)) continue;
+    seen.add(key);
+    cleaned.push(trimmed);
+    if (cleaned.length >= 8) break;
+  }
+
+  return cleaned;
+}
+
+/**
  * Normalizes a model-generated blueprint to guarantee compulsory skills,
- * safe kebab-case slugs, and exact caller-selected profile/targets before
- * Stage B rendering and Stage C validation.
+ * safe kebab-case slugs, resolved platform surface, preserved inspiration
+ * sources, and exact caller-selected profile/targets before Stage B rendering.
  */
 export function normalizeBlueprint(
   raw: ProjectBlueprint,
   enforce?: {
     builderProfile?: BuilderProfileId;
     agentTargets?: readonly AgentTargetId[];
+    inspirationSources?: readonly string[];
   },
 ): ProjectBlueprint {
   const existingIds = new Set(
@@ -59,6 +91,10 @@ export function normalizeBlueprint(
       ...raw.project,
       slug: slugifyProjectName(raw.project.slug || raw.project.name),
     },
+    stack: {
+      ...raw.stack,
+      surface: resolveStackSurface(raw.stack),
+    },
     builderProfile: enforce?.builderProfile ?? raw.builderProfile,
     agentTargets: enforce?.agentTargets
       ? Array.from(new Set(enforce.agentTargets))
@@ -73,6 +109,17 @@ export function normalizeBlueprint(
 
   if (!normalized.stack.hasUi && normalized.ui) {
     delete normalized.ui;
+  } else if (normalized.stack.hasUi && normalized.ui) {
+    const mergedInspiration = parseInspirationSources([
+      ...(enforce?.inspirationSources ?? []),
+      ...(normalized.ui.inspirationSources ?? []),
+    ]);
+    if (mergedInspiration.length > 0) {
+      normalized.ui = {
+        ...normalized.ui,
+        inspirationSources: mergedInspiration,
+      };
+    }
   }
 
   return projectBlueprintSchema.parse(normalized);
@@ -86,6 +133,7 @@ export async function analyzeSpecification(params: {
   agentTargets: readonly AgentTargetId[];
   roundNumber: 1 | 2;
   previousAnswers?: readonly ClarificationAnswer[];
+  inspirationSources?: readonly string[];
 }): Promise<ClarificationRound> {
   const model =
     params.modelOverride ??
@@ -102,6 +150,7 @@ export async function analyzeSpecification(params: {
     agentTargets: params.agentTargets,
     roundNumber: params.roundNumber,
     previousAnswers: params.previousAnswers,
+    inspirationSources: params.inspirationSources,
   });
 
   const { object } = await generateObject({
@@ -122,6 +171,7 @@ export async function generateProjectBlueprint(params: {
   builderProfile: BuilderProfileId;
   agentTargets: readonly AgentTargetId[];
   clarificationAnswers: readonly ClarificationAnswer[];
+  inspirationSources?: readonly string[];
 }): Promise<GeneratedWorkflowResult> {
   const model =
     params.modelOverride ??
@@ -132,11 +182,14 @@ export async function generateProjectBlueprint(params: {
         })(),
     );
 
+  const parsedInspiration = parseInspirationSources(params.inspirationSources);
+
   const { system, prompt } = buildGenerateBlueprintPrompt({
     specText: params.specText,
     builderProfile: params.builderProfile,
     agentTargets: params.agentTargets,
     clarificationAnswers: params.clarificationAnswers,
+    inspirationSources: parsedInspiration,
   });
 
   const { object } = await generateObject({
@@ -150,6 +203,7 @@ export async function generateProjectBlueprint(params: {
   const blueprint = normalizeBlueprint(object, {
     builderProfile: params.builderProfile,
     agentTargets: params.agentTargets,
+    inspirationSources: parsedInspiration,
   });
   const bundle = renderProjectBundle(blueprint);
   const validation = validateGeneratedBundle(bundle);

@@ -1,6 +1,10 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
-import { analyzeSpecification, sanitizeAiError } from "@/ai";
+import {
+  analyzeSpecification,
+  parseInspirationSources,
+  sanitizeAiError,
+} from "@/ai";
 import { agentTargetIdSchema, builderProfileIdSchema } from "@/domain";
 import { requireAuthSession, UnauthorizedError } from "@/lib/insforge/server";
 import {
@@ -30,6 +34,7 @@ const analyzeRequestSchema = z.object({
   agentTargets: z.array(agentTargetIdSchema).min(1),
   roundNumber: z.union([z.literal(1), z.literal(2)]).default(1),
   previousAnswers: z.array(clarificationAnswerSchema).optional(),
+  inspirationText: z.string().trim().max(2000).optional(),
 });
 
 export async function POST(request: Request) {
@@ -63,6 +68,7 @@ export async function POST(request: Request) {
       agentTargets: parsed.data.agentTargets,
       roundNumber: parsed.data.roundNumber,
       previousAnswers: parsed.data.previousAnswers,
+      inspirationSources: parseInspirationSources(parsed.data.inspirationText),
     });
 
     return NextResponse.json(round, { status: 200 });

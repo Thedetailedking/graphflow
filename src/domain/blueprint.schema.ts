@@ -5,9 +5,12 @@ import {
   type BuilderProfileId,
 } from "./builder-profiles";
 import {
+  inferPlatformSurface,
+  platformSurfaceSchema,
   STACK_PRESETS,
   stackPresetIdSchema,
   UNIVERSAL_COMPANION_SKILLS,
+  type PlatformSurface,
   type StackPresetId,
 } from "./stack-presets";
 
@@ -104,6 +107,7 @@ export const uiBlueprintSchema = z.object({
   interactionRules: z.array(nonEmptyString).min(1),
   responsiveBreakpoints: z.array(nonEmptyString).min(1),
   accessibilityRules: z.array(nonEmptyString).min(1),
+  inspirationSources: z.array(nonEmptyString).optional(),
 });
 
 export const companionSkillSchema = z.object({
@@ -148,6 +152,7 @@ export const projectBlueprintSchema = z
       ),
     stack: z.object({
       presetId: stackPresetIdSchema,
+      surface: platformSurfaceSchema.optional(),
       hasUi: z.boolean(),
       language: nonEmptyString,
       framework: nonEmptyString,
@@ -265,6 +270,24 @@ export const projectBlueprintSchema = z
 
 export type ProjectBlueprint = z.infer<typeof projectBlueprintSchema>;
 
+/**
+ * Resolves the platform surface ("web" | "mobile" | "desktop" | "cli" | "api")
+ * for any blueprint, including older saved blueprints created before `stack.surface` existed.
+ */
+export function resolveStackSurface(
+  stack: ProjectBlueprint["stack"],
+): PlatformSurface {
+  return (
+    stack.surface ??
+    inferPlatformSurface({
+      presetId: stack.presetId,
+      hasUi: stack.hasUi,
+      framework: stack.framework,
+      deployment: stack.deployment,
+    })
+  );
+}
+
 export const clarificationOptionSchema = z.object({
   id: nonEmptyString,
   label: nonEmptyString,
@@ -340,6 +363,20 @@ function defaultFoldersForPreset(presetId: StackPresetId): string[] {
         "features/ — Domain logic, hooks, and offline/state coordination",
         "services/ — Supabase client, SecureStore auth, and external adapters",
       ];
+    case "tauri-desktop":
+      return [
+        "src/ — React desktop views, custom UI primitives, and typed IPC client",
+        "src/features/ — Client-side view-models and local workflow state",
+        "src-tauri/src/commands/ — Thin Tauri IPC command handlers",
+        "src-tauri/src/domain/ — Core Rust business logic and SQLite repositories",
+      ];
+    case "node-cli":
+      return [
+        "src/cli.ts — CLI entrypoint, Commander subcommand registration, and exit handling",
+        "src/commands/ — Thin CLI command adapters (interactive prompts + `--json` flags)",
+        "src/domain/ — Pure CLI business logic, file transforms, and state rules",
+        "tests/ — Isolated temp-directory CLI integration tests",
+      ];
     case "go-api":
       return [
         "cmd/server/ — Application entrypoint and wiring",
@@ -381,6 +418,18 @@ function defaultContentionPathsForPreset(presetId: StackPresetId): string[] {
         "services/supabase/ & SecureStore auth token manager",
         "Database migrations & shared TypeScript types",
       ];
+    case "tauri-desktop":
+      return [
+        "src-tauri/src/lib.rs & tauri.conf.json command/capability registration",
+        "SQLite migrations & shared Rust/TypeScript IPC contract types",
+        "Root desktop window shell & global shortcut/menu wiring",
+      ];
+    case "node-cli":
+      return [
+        "src/cli.ts root subcommand & global flag registry",
+        "Shared config/state file schema & exit-code constants",
+        "package.json bin map & build config",
+      ];
     case "go-api":
       return [
         "cmd/server/main.go router & middleware wiring",
@@ -403,6 +452,7 @@ export interface PresetBlueprintSeed {
   presetId: StackPresetId;
   builderProfile: BuilderProfileId;
   agentTargets: AgentTargetId[];
+  inspirationSources?: string[];
 }
 
 export function createBlueprintFromPreset(
@@ -457,6 +507,7 @@ export function createBlueprintFromPreset(
     agentTargets: seed.agentTargets,
     stack: {
       presetId: preset.id,
+      surface: preset.surface,
       hasUi: preset.hasUi,
       language: preset.language,
       framework: preset.framework,
@@ -586,6 +637,9 @@ export function createBlueprintFromPreset(
               "All interactive controls support full keyboard navigation, semantic labels, and visible focus rings.",
               "Maintain WCAG AA contrast ratios and minimum 44px touch targets on mobile.",
             ],
+            inspirationSources: (seed.inspirationSources ?? [])
+              .map((s) => s.trim())
+              .filter(Boolean),
           },
         }
       : {}),

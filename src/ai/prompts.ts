@@ -19,9 +19,18 @@ function formatStackPresetsReference(): string {
   return STACK_PRESET_LIST.filter((p) => p.id !== "custom")
     .map(
       (p) =>
-        `- ${p.id}: ${p.name} (hasUi=${p.hasUi}) — ${p.bestFor}`,
+        `- ${p.id}: ${p.name} (surface=${p.surface}, hasUi=${p.hasUi}) — ${p.bestFor}`,
     )
     .join("\n");
+}
+
+function formatInspirationSources(
+  sources?: readonly string[],
+): string {
+  if (!sources || sources.length === 0) {
+    return "None provided.";
+  }
+  return sources.map((item) => `- ${item}`).join("\n");
 }
 
 function formatAnswers(answers: readonly ClarificationAnswer[]): string {
@@ -44,6 +53,7 @@ export function buildAnalyzeSpecPrompt(params: {
   agentTargets: readonly AgentTargetId[];
   roundNumber: 1 | 2;
   previousAnswers?: readonly ClarificationAnswer[];
+  inspirationSources?: readonly string[];
 }): { system: string; prompt: string } {
   const profile = BUILDER_PROFILES[params.builderProfile];
   const targets = params.agentTargets
@@ -64,7 +74,7 @@ Rules:
 - Ask at most 4–6 high-impact questions in Round 1, and at most 3 follow-up questions in Round 2 (return an empty questions array if everything important is already clear).
 - NEVER ask about something the specification already explicitly decided. List already-decided items under detectedDecisions.
 - Every question must be formatted as a clickable choice card with 2–4 concrete options and EXACTLY ONE option marked recommended: true.
-- For unspecified web apps, recommend beginner-friendly, AI-friendly, generous-free-tier stacks (Next.js + TypeScript + Tailwind/shadcn + Supabase). If the spec mentions InsForge, Python/FastAPI, Expo, Go, or another stack, honor it cleanly.
+- Match the platform surface to the project: web (Next.js + Supabase/InsForge), mobile (Expo + Supabase), desktop (Tauri + React), CLI (Node/TypeScript CLI), or backend API (Python FastAPI / Go). For unspecified web apps, recommend beginner-friendly, AI-friendly, generous-free-tier stacks (Next.js + TypeScript + Tailwind/shadcn + Supabase). If the spec mentions InsForge, Python/FastAPI, Expo, Tauri, Electron, Swift/Kotlin, Go, or a CLI tool, honor it cleanly.
 - ${toneDirective}
 
 Curated stack presets for reference:
@@ -76,6 +86,9 @@ Clarification Round: ${params.roundNumber} of 2
 
 Previous Clarification Answers:
 ${formatAnswers(params.previousAnswers ?? [])}
+
+Optional Design Inspiration URLs / Style Notes:
+${formatInspirationSources(params.inspirationSources)}
 
 Project Specification:
 """
@@ -92,6 +105,7 @@ export function buildGenerateBlueprintPrompt(params: {
   builderProfile: BuilderProfileId;
   agentTargets: readonly AgentTargetId[];
   clarificationAnswers: readonly ClarificationAnswer[];
+  inspirationSources?: readonly string[];
 }): { system: string; prompt: string } {
   const profile = BUILDER_PROFILES[params.builderProfile];
   const targets = params.agentTargets
@@ -105,19 +119,23 @@ DYNAMIC DEPTH RULE (CRITICAL):
 - Scale the richness and length of your ProjectBlueprint dynamically to match the complexity of the user's specification!
 - NEVER truncate, flatten, or discard concrete requirements, domain rules, user roles, entities, workflows, or phases from a detailed PRD just to be brief.
 - Capture EVERY concrete business rule in project.businessRules, separate stated facts from recommended defaults in project.assumptionsAndUnknowns, include concrete edgeCases and testable acceptanceChecks on EVERY workflow in project.coreWorkflows, and create as many richly detailed buildPlan.phases (with dependsOn, deliverables, and acceptanceChecks) as the project genuinely warrants.
-- Populate workflowConfig.sharedContentionPaths (exact files/modules in THIS project where parallel agents would conflict) and 4–8 project-specific workflowConfig.domainRiskChecks (exact domain failure modes + verification checks for THIS app, e.g., tenant leakage, webhook replay, money rounding, offline conflict, long-text overflow) so the generated /graph, /architect, and /review skills are custom-built for this exact domain.
+- Populate workflowConfig.sharedContentionPaths (exact files/modules in THIS project where parallel agents would conflict) and 4–8 project-specific workflowConfig.domainRiskChecks (exact domain failure modes + verification checks for THIS app, e.g., tenant leakage, webhook replay, money rounding, offline conflict, long-text overflow) so the generated /graph, /architect, /verify, and /review skills are custom-built for this exact domain.
 
 Strict consistency rules:
 1. schemaVersion MUST be "1.0".
 2. project.slug MUST be lowercase kebab-case matching /^[a-z0-9]+(?:-[a-z0-9]+)*$/.
 3. builderProfile MUST be "${params.builderProfile}".
 4. agentTargets MUST be exactly ${JSON.stringify(params.agentTargets)}.
-5. Stack consistency: If the user chose InsForge, NEVER mention Supabase anywhere. If they chose Supabase, NEVER mention InsForge anywhere. Match packages, verificationCommands, gitignoreExtras, and codeStandards to the chosen language/framework.
-6. Architecture depth:
+5. Stack & Surface consistency:
+   - Set stack.surface accurately to one of "web", "mobile", "desktop", "cli", or "api" matching the target platform.
+   - If the user chose InsForge, NEVER mention Supabase anywhere. If they chose Supabase, NEVER mention InsForge anywhere. Match packages, verificationCommands, gitignoreExtras, and codeStandards to the chosen language/framework.
+6. Architecture & Verifiability depth:
    - Populate architecture.architecturalStyle, architecture.folderStructure tailored to the framework, and architecture.workspaceAndAuthModel explicitly addressing role/tenant/workspace scope.
    - Populate externalIntegrations with explicit project-owned adapterBoundary paths whenever billing, email, SMS, storage, or AI providers are involved.
-7. UI consistency:
+   - Include CLI-verifiable deep-module seams and load-bearing WHY/invariant comment expectations in codeStandards.rules.
+7. UI & Reference Craft consistency:
    - If the project has a user interface (web app, mobile app, desktop UI), set stack.hasUi = true and populate the full ui object.
+   - Whenever the user supplies design inspiration URLs or style notes (either in the spec or in the Inspiration Sources section), preserve them verbatim in ui.inspirationSources so the generated /design-system skill can extract tokens, dual-theme contrast, custom controls, motion, and mobile ergonomics from them.
    - If the project is a headless API, CLI, or worker with no UI, set stack.hasUi = false and OMIT the ui field completely.
 8. Build Plan Phase 1 MUST include scaffolding the initial application code and running the initial zero-credit Graphify AST index once source files exist.
 9. workflowConfig MUST set:
@@ -134,6 +152,9 @@ Target Coding Agents: ${targets}
 
 Clarification Decisions:
 ${formatAnswers(params.clarificationAnswers)}
+
+Optional Design Inspiration URLs / Style Notes:
+${formatInspirationSources(params.inspirationSources)}
 
 Project Specification:
 """

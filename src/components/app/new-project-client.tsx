@@ -15,6 +15,7 @@ import {
   KeyRound,
   Loader2,
   Lock,
+  Palette,
   Pencil,
   SlidersHorizontal,
   Sparkles,
@@ -129,8 +130,9 @@ export function NewProjectClient({
   );
   const [savingSetup, setSavingSetup] = useState(false);
 
-  // Step 02 spec & uploaded document state
+  // Step 02 spec, optional design inspiration & uploaded document state
   const [specText, setSpecText] = useState("");
+  const [inspirationText, setInspirationText] = useState("");
   const [sourceFileName, setSourceFileName] = useState<string | null>(null);
   const [sourceFileKey, setSourceFileKey] = useState<string | null>(null);
   const [sourceFileSize, setSourceFileSize] = useState<number | null>(null);
@@ -403,6 +405,7 @@ export function NewProjectClient({
           agentTargets,
           roundNumber,
           previousAnswers,
+          inspirationText: inspirationText.trim() || undefined,
         }),
       });
       const data = (await res.json()) as ClarificationRound & {
@@ -455,6 +458,7 @@ export function NewProjectClient({
           builderProfile,
           agentTargets,
           clarificationAnswers: answers,
+          inspirationText: inspirationText.trim() || undefined,
           sourceFileName,
           sourceFileKey,
           sourceFileSize,
@@ -1191,6 +1195,38 @@ export function NewProjectClient({
                   className="w-full resize-y rounded-xl border border-input bg-background p-4 text-base leading-relaxed text-foreground placeholder:text-muted-foreground/55 focus:border-primary focus:outline-none focus:ring-2 focus:ring-ring sm:text-sm"
                 />
               )}
+
+              {/* Optional Design Inspiration URLs or Style Notes (feeds /design-system) */}
+              <div className="space-y-2 rounded-xl border border-border bg-secondary/25 p-4">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <label
+                    htmlFor="design-inspiration-input"
+                    className="inline-flex items-center gap-2 text-xs font-semibold text-foreground"
+                  >
+                    <Palette className="h-3.5 w-3.5 text-primary" />
+                    Design Inspiration URLs or Style Notes
+                  </label>
+                  <Badge variant="outline" className="text-[10px]">
+                    Optional · Powers /design-system
+                  </Badge>
+                </div>
+                <p className="text-xs leading-relaxed text-muted-foreground">
+                  Paste 1–2 website or app links whose feel, contrast, and
+                  motion you love—or leave blank for a tailored default design
+                  system (skipped automatically for headless APIs &amp; CLIs).
+                </p>
+                <textarea
+                  id="design-inspiration-input"
+                  value={inspirationText}
+                  onChange={(e) => setInspirationText(e.target.value)}
+                  rows={2}
+                  disabled={isBusy}
+                  placeholder={
+                    "https://linear.app\nCrisp 1px borders, warm daylight mode + obsidian dark mode, zero native dropdowns"
+                  }
+                  className="w-full resize-y rounded-lg border border-input bg-background px-3.5 py-2.5 text-base leading-relaxed text-foreground placeholder:text-muted-foreground/55 focus:border-primary focus:outline-none focus:ring-2 focus:ring-ring sm:text-xs"
+                />
+              </div>
             </CardContent>
           </Card>
 

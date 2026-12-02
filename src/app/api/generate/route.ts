@@ -1,6 +1,10 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
-import { generateProjectBlueprint, sanitizeAiError } from "@/ai";
+import {
+  generateProjectBlueprint,
+  parseInspirationSources,
+  sanitizeAiError,
+} from "@/ai";
 import { agentTargetIdSchema, builderProfileIdSchema } from "@/domain";
 import { createUserProject } from "@/lib/insforge/projects";
 import { requireAuthSession, UnauthorizedError } from "@/lib/insforge/server";
@@ -30,6 +34,7 @@ const generateRequestSchema = z.object({
   builderProfile: builderProfileIdSchema,
   agentTargets: z.array(agentTargetIdSchema).min(1),
   clarificationAnswers: z.array(clarificationAnswerSchema).default([]),
+  inspirationText: z.string().trim().max(2000).optional(),
   sourceFileName: z.string().trim().max(240).optional().nullable(),
   sourceFileKey: z.string().trim().max(500).optional().nullable(),
   sourceFileSize: z.number().int().nonnegative().optional().nullable(),
@@ -65,6 +70,7 @@ export async function POST(request: Request) {
       builderProfile: parsed.data.builderProfile,
       agentTargets: parsed.data.agentTargets,
       clarificationAnswers: parsed.data.clarificationAnswers,
+      inspirationSources: parseInspirationSources(parsed.data.inspirationText),
     });
 
     let projectId: string | null = null;

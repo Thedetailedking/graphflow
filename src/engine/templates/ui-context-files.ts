@@ -1,4 +1,4 @@
-import type { ProjectBlueprint } from "@/domain";
+import { resolveStackSurface, type ProjectBlueprint } from "@/domain";
 import type { GeneratedFile } from "../types";
 
 function bullets(items: readonly string[]): string {
@@ -13,23 +13,34 @@ export function generateUiContextFiles(
   }
 
   const { ui } = blueprint;
+  const surface = resolveStackSurface(blueprint.stack);
+  const inspirationBlock =
+    ui.inspirationSources && ui.inspirationSources.length > 0
+      ? `\n## 5. Reference Inspiration & Style Sources\n${bullets(ui.inspirationSources)}\n\n> **Deep Craft Mandate:** When building or updating foundational UI, run \`/design-system\` against the inspiration sources above so **${blueprint.project.name}** captures all 8 craft layers (dual-theme contrast, custom non-native controls, persistent-shell skeletons, fluid motion curves, platform ergonomics, typography rhythm, complete states, and originality)—not just hex colors.\n`
+      : "";
+
+  const mobileErgonomicsRule =
+    surface === "desktop"
+      ? "- Design native-feeling desktop window chrome, keyboard-first navigation (`Escape`, arrow keys, command shortcuts), resizable split panes, and crisp focus rings."
+      : "- On mobile viewports, use fixed bottom navigation bars, bottom sheets, or custom popover menus (`>= 44px` touch targets and `>= 16px` input font size on mobile to prevent iOS auto-zoom) rather than squeezing multi-item desktop top navbars.";
 
   const uiTokensMd = `# ${blueprint.project.name} — UI Tokens
 
-Foundational visual primitives for **${blueprint.project.name}**. Use these tokens consistently instead of inventing ad-hoc colors, font sizes, or border radii screen by screen.
+Foundational visual primitives for **${blueprint.project.name}**. Reference this single token source across screens so colors, contrast ratios, radii, and type scales stay unified.
 
 \`\`\`text
-context/ui-tokens.md   → visual primitives
-context/ui-rules.md    → how interfaces compose those primitives
+context/ui-tokens.md   → visual primitives & dual-theme contrast
+context/ui-rules.md    → zero-native-control rules, skeleton choreography & motion
 context/ui-registry.md → reusable patterns proven in implementation
 \`\`\`
 
 ---
 
-## 1. Design Direction & Surface Restraint
+## 1. Design Direction & Dual-Theme Contrast
 ${ui.designDirection}
 
-- **Neutral-First Rule:** Keep most operational application surfaces clean and neutral (\`${ui.tokens.neutralPalette}\`), using the primary brand accent (\`${ui.tokens.primaryColor}\`) selectively for primary actions, active navigation, focus rings, and key highlights—never drenching entire screens in accent color.
+- **Neutral-First Rule:** Keep operational surfaces clean and stepped (\`${ui.tokens.neutralPalette}\`), using the primary brand accent (\`${ui.tokens.primaryColor}\`) selectively for primary CTAs, active navigation, focus rings, and key status highlights.
+- **High-Contrast Light & Dark Modes:** If supporting both dark and light themes, step the canvas background clearly apart from elevated card and popover surfaces, double border/input opacity in light mode, and maintain WCAG AA+ contrast on secondary/muted copy.
 - **Component Foundation:** ${ui.componentLibrary}
 
 ## 2. Color & Surface Tokens
@@ -52,46 +63,51 @@ ${ui.designDirection}
 
 ## 4. Radius & Spacing Rhythm
 - **Border Radius Scale:** ${ui.tokens.radiusScale}
-- Use whitespace and alignment to establish grouping before wrapping everything in nested bordered cards.
-`;
+- Establish visual grouping with whitespace and alignment first before adding nested card borders.${inspirationBlock}`;
 
   const uiRulesMd = `# ${blueprint.project.name} — UI Rules
 
-Concise composition, interaction, responsive, and accessibility rules for **${blueprint.project.name}**. Sits above \`ponytail\` and external design skills in authority so approved UI foundations (${ui.componentLibrary}) remain consistent.
+Mandatory composition, custom-control, loading-choreography, motion, and responsive rules for **${blueprint.project.name}**. Sits above \`ponytail\` and external design skills in authority so approved UI foundations (${ui.componentLibrary}) stay consistent.
 
 ---
 
 ## 1. Screen Clarity & Reading Order
-Every screen must immediately answer four questions for the user:
-1. *Where am I?* (clear page/workspace context)
+Every screen must immediately answer four questions:
+1. *Where am I?* (clear workspace context without redundant breadcrumb clutter)
 2. *What matters here?* (unmistakable visual hierarchy)
 3. *What is the primary action?* (one clear primary CTA per view; secondary actions subordinated)
-4. *What happens next?* (immediate feedback on every interaction)
+4. *What happens next?* (immediate \`<16ms\` visual feedback on every tap or click)
 
-Keep application shells and navigation mounted across route transitions; avoid jarring full-page reloads for local state updates.
+## 2. Custom Design-System Controls (Zero Browser/OS Defaults)
+Build every interactive control to match \`context/ui-tokens.md\`:
+- Replace native \`<select>\` / \`<option>\` dropdowns with custom accessible popover/sheet select components supporting keyboard \`Escape\`, outside-click close, and active checkmarks.
+- Replace raw browser checkboxes, radios, \`type="search"\` clear widgets, and \`window.alert()\`/\`confirm()\` dialogs with themed design-system components.
+- Set \`color-scheme\` per theme and style slim, unobtrusive scrollbars matching \`--border\`.
 
-## 2. Interaction & Required States
+## 3. Loading Choreography, Skeletons & Fluid Motion
+- **Persistent App Shell:** Keep already-mounted top headers and bottom navigation bars solid across route switches—**only** skeletonize the dynamic content region that is actually loading.
+- **Layout-Accurate Shimmer Skeletons:** Match each route's real card/list/editor geometry so transitions happen with zero layout shift.
+- **Fluid Motion Curves:** Use crisp entrance/press transitions (e.g., \`cubic-bezier(0.22, 1, 0.36, 1)\`, \`active:scale-[0.98]\`, route progress indicator) and honor \`prefers-reduced-motion: reduce\`.
+
+## 4. Required Interactive States
 ${bullets(ui.interactionRules)}
 
-Never build only the "happy populated state." Every data-driven view or form must handle its applicable states cleanly:
-- \`loading\` (layout-matched skeletons or non-blocking spinners—zero layout jump)
-- \`empty\` (human copy explaining why it is empty + clear primary action)
-- \`populated\` (clean truncation/wrapping for long names and datasets)
+Every data-driven view or form must implement:
+- \`loading\` (layout-matched shimmer skeletons or inline pending indicators)
+- \`empty\` (plain-language explanation + single primary CTA)
+- \`populated\` (clean truncation/wrapping for long titles, emails, and paths)
 - \`validation / error\` (field-level actionable guidance + safe retry)
 - \`permission-limited\` (graceful read-only or hidden controls backed by server-side auth)
 
-## 3. Intentional Responsive Composition
+## 5. Platform-True Responsive Ergonomics & Accessibility
 ${bullets(ui.responsiveBreakpoints)}
-- Do not build mobile screens merely by squeezing multi-column desktop tables until they overflow; adapt dense actions into sheets, drawers, or concise stacked rows with >= 44px touch targets.
-
-## 4. Accessibility
+${mobileErgonomicsRule}
 ${bullets(ui.accessibilityRules)}
 
-## 5. Pattern Reuse & Refinement Lifecycle
-1. Check \`context/ui-registry.md\` before creating a new shared UI pattern.
-2. Build functional features first (\`/architect\` → \`/graph\` → \`/review\`).
-3. Use \`/ui-refine\` when dedicated post-functional layout/visual polish is requested.
-4. Use \`/imprint\` to record a pattern in \`context/ui-registry.md\` **only after** it is implemented, reviewed, and approved.
+## 6. Reference Inspiration & Refinement Lifecycle
+1. When the user provides inspiration URLs or brand references, run \`/design-system\` to codify tokens, custom controls, skeleton choreography, and motion before scaling screens.
+2. Check \`context/ui-registry.md\` before creating a new shared UI primitive.
+3. Build functional features first (\`/architect\` → \`/graph\` → \`/review\`), use \`/ui-refine\` for dedicated 5-pass polish, and record proven reusable patterns via \`/imprint\`.
 `;
 
   const uiRegistryMd = `# ${blueprint.project.name} — UI Registry
@@ -99,20 +115,15 @@ ${bullets(ui.accessibilityRules)}
 > **Living Ledger — Starts Empty on Day 0 (Managed Exclusively by \`/imprint\`)**
 >
 > Living record of reusable UI patterns that have **actually been implemented, reviewed, and approved** in **${blueprint.project.name}**.
-> Do **not** use this file to brainstorm or pre-design speculative components before code exists.
+> Keep unbuilt or speculative component ideas out of this file.
 
 ---
 
 ## How to Use
-1. Before building reusable UI, check whether an active pattern below already solves the need.
-2. If one exists, reuse or extend it rather than creating a competing variant.
-3. If none exists, build using \`context/ui-tokens.md\` and \`context/ui-rules.md\`.
-4. After implementation passes \`/review\` and receives user approval, run \`/imprint\` to record the pattern if it will be reused across multiple screens. (\`No imprint needed\` is the right answer for one-off UI.)
-
-## What Does Not Belong Here
-- Unbuilt or speculative component ideas
-- One-off feature screens
-- Duplicated copies of \`context/ui-tokens.md\`, \`context/ui-rules.md\`, or domain rules
+1. Check whether an active pattern below already solves your UI need before creating a new shared component.
+2. Reuse or extend existing registered patterns rather than introducing competing variants.
+3. Build new components from \`context/ui-tokens.md\` and \`context/ui-rules.md\`.
+4. Run \`/imprint\` after implementation passes \`/review\` and user approval if the component is reused across multiple screens (\`No imprint needed\` for one-off screens).
 
 ## Entry Format (Used by \`/imprint\`)
 
@@ -147,14 +158,14 @@ _No patterns registered yet (Day 0 — pre-implementation). Populate via \`/impr
       content: uiTokensMd,
       kind: "ui-context",
       description:
-        "Durable visual primitives, neutral-first surface hierarchy, and operational type scale.",
+        "Durable visual primitives, dual-theme contrast hierarchy, operational type scale, and inspiration sources.",
     },
     {
       path: "context/ui-rules.md",
       content: uiRulesMd,
       kind: "ui-context",
       description:
-        "Screen reading order, required UI states, intentional mobile responsiveness, and accessibility rules.",
+        "Zero-native-control mandate, persistent-shell skeletons, fluid motion, mobile ergonomics, and UI states.",
     },
     {
       path: "context/ui-registry.md",

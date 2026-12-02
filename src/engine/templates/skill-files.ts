@@ -2,6 +2,9 @@ import {
   AGENT_TARGETS,
   BUILDER_PROFILES,
   resolveAgentLayout,
+  resolveStackSurface,
+  slugifyProjectName,
+  type PlatformSurface,
   type ProjectBlueprint,
 } from "@/domain";
 import type { GeneratedFile } from "../types";
@@ -10,6 +13,11 @@ interface SkillSpec {
   id: string;
   content: string;
   description: string;
+  extraFiles?: {
+    relativePath: string;
+    content: string;
+    description: string;
+  }[];
 }
 
 function renderDomainRiskChecks(blueprint: ProjectBlueprint): string {
@@ -33,18 +41,18 @@ function buildArchitectSkill(blueprint: ProjectBlueprint): SkillSpec {
     ? "- For interface work, read `context/ui-tokens.md`, `context/ui-rules.md`, and `context/ui-registry.md`.\n"
     : "";
   const uiBlueprintSection = blueprint.stack.hasUi
-    ? "\n### UI Behavior\nRelevant screens, states (`loading`, `empty`, `error`, `populated`), responsive adaptations, and patterns from `context/ui-registry.md` to reuse.\n"
+    ? "\n### UI Craft & States\nScreens, custom non-native controls, persistent-shell skeleton shapes (`loading`, `empty`, `error`, `populated`), responsive mobile/desktop ergonomics, and `context/ui-registry.md` patterns to reuse.\n"
     : "";
 
   const content = `---
 name: architect
-description: Plan substantial ${blueprint.project.name} features and phases (invoked by /graph or directly). Produce an approval-ready blueprint with observable edge-case checks and non-circular task contracts.
+description: Blueprint substantial ${blueprint.project.name} features or phases before code is written. Use when invoked by /graph, when starting a build-plan phase, or when requirements touch multiple modules, schemas, or permissions.
 ---
 
 # /architect — Implementation Blueprinting for ${blueprint.project.name}
 
-Turn the current request, relevant project context, and verified code state into an implementation-ready blueprint.
-**Hard Boundary:** Do NOT write application code, schedule workers, or modify \`.graph/runs/\` or \`context/progress-tracker.md\` while operating as \`/architect\`.
+Turn the request, owning \`context/\` files, and verified code state into an approval-ready blueprint with **CLI-verifiable seams** and bounded task contracts.
+**Scope Boundary:** Author only \`context/blueprints/<feature-slug>.md\`. Leave application source files, \`.graph/runs/\`, and \`context/progress-tracker.md\` untouched while operating as \`/architect\`.
 
 ## Communication Style (${profile.label})
 ${profile.agentCommunicationSummary}
@@ -52,76 +60,66 @@ ${profile.agentCommunicationSummary}
 ---
 
 ## 1. Establish Reality & Prior Lessons
-1. Read \`AGENTS.md\`, then load **only** the context files relevant to this scope (\`context/project-overview.md\`, \`context/architecture.md\`, \`context/build-plan.md\`, \`context/code-standards.md\`, \`context/library-docs.md\`, and \`context/lessons.md\`).
+1. Read \`AGENTS.md\`, then load **only** the \`context/\` files relevant to this scope (\`context/project-overview.md\`, \`context/architecture.md\`, \`context/build-plan.md\`, \`context/code-standards.md\`, \`context/library-docs.md\`, and \`context/lessons.md\`).
 ${uiReadBlock}2. Inspect the active Git branch and existing code:
-   - Once \`graphify-out/graph.json\` exists, run \`graphify query\` to verify what actually exists in code rather than trusting summaries blindly.
-   - Separate **observed/implemented behavior**, **settled context rules**, **assumptions**, and **unknowns**.
+   - When \`graphify-out/graph.json\` exists, run \`graphify query\` to confirm what actually exists on this branch.
+   - Separate **implemented behavior**, **settled context rules**, **assumptions**, and **open decisions**.
 
-## 2. Respect Settled Decisions & Triage Uncertainty
-Do not reopen decisions already established in \`context/\` unless the user explicitly asks or code evidence exposes a real conflict. Reference the owning \`context/\` file rather than copying its rules into the blueprint.
-
-- **Established decisions:** Follow \`context/\` directly.
-- **Ordinary engineering details:** Choose a clean approach consistent with \`context/code-standards.md\` without pestering the user.
-- **Material product, schema, permission, or architecture decisions:** Ask **one focused question at a time**, recommend the strongest option, and explain the trade-off briefly.
-
-## 3. Address ${blueprint.project.name} Domain Risk Hotspots
-Every blueprint touching relevant areas must account for these project-specific failure modes:
+## 2. Mandate CLI-Verifiable Seams & Domain Risk Guards
+Design every feature so 95% of its behavior can be proven via fast local CLI checks (\`<2s\`, near-zero token cost):
+- Place validation, authorization, state transitions, and calculations in domain/service modules callable directly from CLI tests—decoupled from UI click handlers.
+- Account for every applicable **${blueprint.project.name}** domain risk hotspot:
 ${renderDomainRiskChecks(blueprint)}
+- Sequence tasks that touch shared contention paths (\`context/architecture.md\`) so parallel workers never collide.
 
-Also check whether multiple tasks touch shared contention paths (\`context/architecture.md\`) and sequence them explicitly rather than allowing conflicting parallel edits.
+## 3. Triage Decisions Proportionally
+- Follow settled decisions in \`context/\` directly (cite the owning file rather than copying its rules).
+- Decide ordinary implementation details cleanly using \`context/code-standards.md\`.
+- Ask **one focused question at a time** (recommending the strongest option) only for genuine product, schema, or security trade-offs.
 
-## 4. Define Compact Task Contracts & Dependencies
-Break multi-step work into meaningful, independently verifiable tasks for \`/graph\`:
-- **ID:** Stable identifier (\`T1\`, \`T2\`, …)
-- **Outcome & Output:** Concrete files/endpoints/components produced
-- **Depends On:** Only genuine blocking prerequisites (\`—\` when independent; zero circular dependencies)
-- **Forbidden Scope:** Neighboring modules this task must *not* alter
-- **Acceptance Checks:** Observable happy-path, edge-case (empty, long input, duplicate, failure), and permission checks
-
-## 5. Blueprint Output Structure
-Save the blueprint to \`context/blueprints/<feature-slug>.md\` and announce **\`Blueprint ready.\`** using the applicable sections below (scale depth dynamically to match the feature's complexity; omit irrelevant sections):
+## 4. Blueprint Output Structure
+Write \`context/blueprints/<feature-slug>.md\` (scaling depth dynamically to match complexity):
 
 \`\`\`markdown
 # [Feature / Phase] — Implementation Blueprint
 
 ### Goal & Observable Behavior
-Expected user/system inputs, actions, outputs, and scope boundaries.
+User/system inputs, actions, outputs, and scope boundaries.
 
 ### Existing Context & Applicable Lessons
-Verified current code state, \`context/\` references, and applicable rules from \`context/lessons.md\`.
+Verified code state, owning \`context/\` pointers, and applicable guards from \`context/lessons.md\`.
 
-### Data, State & Authorization
-Entities, migrations, state transitions, and server-side workspace/role checks.
+### Data, State & Server Authorization
+Entities, idempotent migrations, state transitions, and server-side tenant/role checks.
 
-### Technical Approach & Shared Interfaces
-Routes, domain services, provider adapters, and shared contracts settled upfront.
+### CLI-Verifiable Seams & Shared Interfaces
+Pure domain/service functions, route/command contracts, and provider adapters testable without GUI clicks.
 ${uiBlueprintSection}
 ### Observable Edge & Failure Cases
-Empty inputs, long/overflowing content, duplicate submissions, permission denials, and network/provider failures.
+Empty inputs, long/overflowing strings, duplicate submissions, permission denials, and provider failures.
 
 ### Implementation Tasks
-| ID | Task & Output | Depends On | Owned Scope / Forbidden Scope | Acceptance Checks |
-|----|---------------|------------|-------------------------------|-------------------|
-| T1 | ... | — | Owns: ... / Do not touch: ... | ... |
-| T2 | ... | T1 | Owns: ... / Do not touch: ... | ... |
+| ID | Task & Output | Depends On | Owned Scope / Forbidden Scope | CLI Acceptance Checks |
+|----|---------------|------------|-------------------------------|-----------------------|
+| T1 | ... | — | Owns: ... / Leave untouched: ... | ... |
+| T2 | ... | T1 | Owns: ... / Leave untouched: ... | ... |
 
-### Verification
-Exact commands from \`context/code-standards.md\` and integration checks required.
+### Verification Plan
+Exact CLI commands from \`context/code-standards.md\` plus any \`.agents/skills/verify/features/\` updates needed.
 
 ### Open Decisions
 Only unresolved items that genuinely block approval.
 \`\`\`
 
-## 6. Stop for Explicit Human Approval & Handoff
-- **Stop and wait for explicit user approval** before implementation begins. Never treat silence as approval.
-- When invoked by \`/graph\`, return the approved blueprint path (\`context/blueprints/<feature-slug>.md\`) so \`/graph\` immediately coordinates execution. If implementation later uncovers a fundamental plan flaw, return here to revise and re-approve rather than redesigning silently.
+## 5. Completion Criterion & Human Gate
+Done when \`context/blueprints/<feature-slug>.md\` is written with zero circular dependencies, every task names a checkable CLI acceptance test, and you announce **\`Blueprint ready.\`** and **pause for explicit user approval** before any implementation starts.
 `;
 
   return {
     id: "architect",
     content,
     description:
-      "Produces dynamically scaled, approval-gated blueprints with domain risk checks and compact task contracts.",
+      "Produces approval-gated blueprints with CLI-verifiable seams, domain risk checks, and bounded task contracts.",
   };
 }
 
@@ -136,17 +134,17 @@ function buildGraphSkill(blueprint: ProjectBlueprint): SkillSpec {
     .join("\n");
 
   const imprintLine = blueprint.stack.hasUi
-    ? "- Invoke `/imprint` only when a reviewed, user-approved reusable UI pattern emerged.\n"
+    ? "- Invoke `/imprint` when a reviewed, user-approved reusable UI pattern emerged.\n"
     : "";
 
   const content = `---
 name: graph
-description: Primary entry coordinator for ${blueprint.project.name}. Routes work proportionally, invokes /architect when planning is needed, schedules bounded worker contracts, syncs Graphify AST, runs independent /review, repairs failed units, and captures lessons.
+description: Primary development coordinator for ${blueprint.project.name}. Use as the front door for new features, build-plan phases, multi-file changes, or resuming an active run in .graph/runs/.
 ---
 
 # /graph — Master Graph Engineering Coordinator for ${blueprint.project.name}
 
-**\`/graph\` is the primary entry spine for development.** Coordinate work end-to-end from the user's request to verified completion so the developer never has to manually babysit handoffs between \`/architect\`, implementation, \`/review\`, and progress tracking.
+Coordinate work end-to-end from request to verified completion while keeping routine waves **credit-efficient** (fast CLI verification inside waves; standalone \`/verify\` reserved for milestone user-POV runs).
 
 ## Communication Style (${profile.label})
 ${profile.agentCommunicationSummary}
@@ -154,69 +152,306 @@ ${profile.agentCommunicationSummary}
 ---
 
 ## 1. Reconcile Reality First
-Determine whether the user is starting new work, continuing an active run, fixing findings, or resuming an interrupted session:
-- Check the active Git branch and working tree (preserve unrelated uncommitted changes).
-- Read \`AGENTS.md\`, relevant \`context/*\` files, \`context/lessons.md\`, any active run in \`.graph/runs/\`, and \`memory.md\` when resuming.
-- When \`graphify-out/graph.json\` exists, run \`graphify query\` to verify actual code state on this branch rather than assuming tracker entries or other-branch features exist here.
+- Check the active Git branch and working tree (preserve unrelated uncommitted edits).
+- Read \`AGENTS.md\`, relevant \`context/*\` files, \`context/lessons.md\`, active \`.graph/runs/\` records, and \`memory.md\` when resuming.
+- When \`graphify-out/graph.json\` exists, run \`graphify query\` to confirm actual code state on this branch.
 
-## 2. Route Proportionally (Direct vs. Graph Spine)
-- **Direct Execution (Small / Clear / Isolated Change):** Skip heavyweight ceremony—implement following \`context/code-standards.md\`, run verification commands, run \`graphify update .\`, and report verified results.
-- **Full Graph Spine (Feature, Phase, Multi-Module, or Risky Change):**
-  1. If no approved blueprint exists in \`context/blueprints/\` for this scope, **invoke \`/architect\` first** and pause **only** at the human judgment gate (resolving open product questions & explicit blueprint approval).
-  2. Once the blueprint is approved, construct and drive the task graph automatically through completion.
+## 2. Route Proportionally
+- **Direct Execution (Small / Isolated Change):** Implement at the clean domain/UI seam following \`context/code-standards.md\`, run stack CLI checks, run \`graphify update .\`, apply the Compounding Trust Ratchet if fixing a defect, and report verified results.
+- **Full Graph Spine (Feature, Phase, or Multi-Module Scope):**
+  1. Require an approved blueprint in \`context/blueprints/\`—invoke \`/architect\` first if none exists and pause **only** for open product questions and explicit blueprint approval.
+  2. Drive the approved task graph automatically to verified completion.
 
 ## 3. Persist Run State (\`.graph/runs/<task-slug>.md\`)
-The \`/graph\` coordinator is the **sole writer** to \`.graph/runs/<task-slug>.md\` (workers return results and never overwrite shared state). Record:
-- Objective, Git branch, and approved \`context/blueprints/<feature-slug>.md\` path
-- Task table using these exact 6 states:
-  - \`pending\` — waiting on upstream dependencies
-  - \`ready\` — dependencies & shared contracts satisfied; eligible to dispatch
-  - \`running\` — worker currently executing
-  - \`blocked\` — waiting on external input or human decision
-  - \`failed\` — execution or \`/review\` verification failed
-  - \`verified\` — acceptance criteria + \`/review\` passed with observed evidence
+\`/graph\` is the **sole writer** to \`.graph/runs/<task-slug>.md\`. Track every task with these exact 6 states:
+- \`pending\` — waiting on upstream dependencies
+- \`ready\` — dependencies & shared contracts satisfied; eligible to dispatch
+- \`running\` — worker currently executing
+- \`blocked\` — waiting on external input or human decision
+- \`failed\` — execution or \`/review\` verification failed
+- \`verified\` — acceptance criteria + CLI \`/review\` passed with observed evidence
 
-## 4. Dispatch Compact Worker Contracts & Guard Contention Zones
-Give every task/worker a bounded 4-part contract before coding:
-- **Input:** Blueprint task spec + exact \`context/\` & \`context/lessons.md\` references
-- **Output:** Target files/routes/components to deliver
-- **Acceptance Checks:** Exact tests and edge cases required for "done"
-- **Forbidden Scope:** Modules and files outside this task's boundary
+## 4. Dispatch Bounded Worker Contracts & Guard Contention Zones
+Give every worker a 4-part contract: **Input** (\`context/\` + blueprint slice), **Output** (owned files), **Acceptance Checks** (CLI tests + edge cases), and **Forbidden Scope** (neighbor modules left untouched).
 
-**${blueprint.project.name} Contention Hotspots (Never Edit in Parallel Without Settling Contracts First):**
+**${blueprint.project.name} Contention Hotspots (Sequence Explicitly — Never Edit Concurrently):**
 ${renderContentionPaths(blueprint)}
 
-For safe parallel tasks, enforce disjoint file ownership (or Git worktree isolation). After every wave that modifies source files:
-- During **Phase 1**, initialize Graphify right after scaffolding the first source files so \`graphify-out/graph.json\` is created.
-- On every subsequent wave, run \`graphify update .\` (zero-credit local AST — **0 API tokens / $0**).
+After every code-modifying wave:
+- Initialize Graphify during Phase 1 once source files exist so \`graphify-out/graph.json\` is created.
+- Run \`graphify update .\` on every subsequent wave (**0 API tokens / $0**).
 
-## 5. Independent \`/review\` & Failed-Unit Repair Loop
-A task is **not** complete because its worker says so. Run \`/review\` in an independent context:
+## 5. Independent CLI-Fast \`/review\` & Targeted Repair Loop
+Run \`/review\` in an independent context (routine waves run fast CLI checks without opening interactive browsers):
 ${subagentHints}
 
-- **\`PASS\`:** Mark verified tasks \`verified\` in \`.graph/runs/\` and schedule newly unblocked \`ready\` tasks.
-- **\`PASS WITH ISSUES\` / \`BLOCKED\` (Return ONLY the Failed Unit):**
-  Never regenerate working sibling modules. Send **only the failed task** back with a 6-part repair packet:
+- **\`PASS\`:** Mark tasks \`verified\` in \`.graph/runs/\` and dispatch newly \`ready\` tasks.
+- **\`PASS WITH ISSUES\` / \`BLOCKED\`:** Return **only the failed unit** with a 6-part repair packet:
   1. \`Failed Unit\` (task ID & file)
-  2. \`Reproducible Condition\` (exact input, viewport, or test command)
+  2. \`Reproducible Condition\` (exact input, viewport, or CLI command)
   3. \`Observed Failure\`
   4. \`Expected Behavior\`
   5. \`Permitted Repair Scope\` (strictly bounded)
   6. \`Recheck\` (local fix check + affected integration checks)
-- **3-Attempt Cap & Root-Cause Diagnosis:** After 3 failed repair attempts on one task, **stop looping** and diagnose what is actually broken: *(a) implementation code, (b) local environment/tooling, (c) ambiguous/conflicting requirement, or (d) a faulty check*. Preserve \`.graph/runs/\` and surface the diagnosis to the user (or return to \`/architect\` if the plan itself must change).
+- **3-Attempt Cap → \`/diagnose\`:** After 3 failed repair attempts on one task, stop retrying and run \`/diagnose\` to isolate whether code, environment, requirement, or check is broken. Preserve \`.graph/runs/\` and report clearly.
 
-## 6. Capture Lessons & Close Cleanly
-Before reporting completion:
-- Confirm all required tasks are \`verified\` with command + Graphify evidence, then update \`context/progress-tracker.md\`.
-- **Save Lessons With Evidence:** If any task required a retry loop, exposed a subtle edge case, or required user correction for an avoidable mistake, append a compact \`Rule / Evidence / Applies To\` entry to \`context/lessons.md\` (or update the owning \`context/\` rule file when approved as permanent).
-${imprintLine}- Offer \`/remember save\` when pausing work or switching coding agents.
+## 6. Compounding Trust Ratchet & Completion Criterion
+Done when every task in \`.graph/runs/<task-slug>.md\` is \`verified\`, \`graphify update .\` is current, \`context/progress-tracker.md\` is updated, and:
+- **Ratchet Applied:** Any defect or retry encountered during the run is locked into a structural guard (type/schema, lint/structural test, or behavioral seam test) + \`context/lessons.md\` entry.
+${imprintLine}- Recommend \`/verify cli\` when a user-facing milestone is ready for end-to-end journey proof, or \`/remember save\` when pausing.
 `;
 
   return {
     id: "graph",
     content,
     description:
-      "Primary /graph-first coordinator: invokes /architect, dispatches bounded task contracts, runs /review, repairs failed units, and records lessons.",
+      "Primary /graph coordinator: routes work, schedules bounded task contracts, runs CLI-fast /review, repairs failed units, and enforces the Compounding Trust Ratchet.",
+  };
+}
+
+function surfaceHarnessGuide(
+  surface: PlatformSurface,
+  blueprint: ProjectBlueprint,
+): {
+  surfaceLabel: string;
+  cliHarness: string;
+  interactiveHarness: string;
+  doctorCheck: string;
+  evidenceTargets: string;
+} {
+  const cmds = blueprint.codeStandards.verificationCommands;
+  switch (surface) {
+    case "web":
+      return {
+        surfaceLabel: "Web Application",
+        cliHarness: `Run \`${cmds.test}\` plus headless CLI route/Playwright checks (\`npx playwright test --reporter=line\` when configured) and HTTP assertions against \`${blueprint.stack.framework}\` endpoints—printing concise pass/fail lines without vision screenshots.`,
+        interactiveHarness: `Start \`${cmds.dev}\`, open a single isolated browser tab, drive controls via accessible ARIA roles/labels (never brittle pixel coordinates), and verify both dark and high-contrast light themes at mobile (375px) and desktop (1280px) widths.`,
+        doctorCheck: `Confirm dev port is reachable, environment variables are present, and \`${blueprint.stack.database}\` migrations/seed state are ready before driving.`,
+        evidenceTargets:
+          "CLI test output, HTTP status + JSON payload assertions, persisted database row counts, and (in interactive mode) saved screenshots.",
+      };
+    case "mobile":
+      return {
+        surfaceLabel: "iOS & Android Mobile Application",
+        cliHarness: `Run \`${cmds.test}\` (domain/service seam tests + React Native Testing Library) and headless Maestro CLI flows (\`maestro test .maestro/\` when installed) so verification finishes in terminal text with near-zero token burn.`,
+        interactiveHarness: `Boot a single simulator/emulator via \`${cmds.dev}\` (or \`agent-device\` / Expo), drive screens via \`testID\` / accessibility labels, and verify safe-area insets, bottom navigation, and offline/poor-network states.`,
+        doctorCheck: `Confirm Metro/bundler health, clean simulator/emulator boot state, and reachable \`${blueprint.stack.database}\` backend config.`,
+        evidenceTargets:
+          "CLI runner pass/fail summary, SecureStore/session state transitions, persisted backend records, and (in interactive mode) device screenshots.",
+      };
+    case "desktop":
+      return {
+        surfaceLabel: "Desktop Application (Windows / macOS / Linux)",
+        cliHarness: `Run \`${cmds.test}\` against core command handlers, IPC adapters, and isolated temp-directory \`${blueprint.stack.database}\` files—verifying desktop logic via CLI without launching GUI windows.`,
+        interactiveHarness: `Launch \`${cmds.dev}\` against a temporary app-data directory, drive window views via WebDriver/CDP or keyboard shortcuts, and confirm window resize, focus rings, and clean shutdown.`,
+        doctorCheck: `Confirm native toolchain/IPC build passes (\`${cmds.build}\`) and verify an isolated scratch data directory is active so user data is untouched.`,
+        evidenceTargets:
+          "CLI test output, SQLite/local file state inside the scratch data dir, clean exit code 0, and (in interactive mode) window capture.",
+      };
+    case "cli":
+      return {
+        surfaceLabel: "Command-Line Interface (CLI)",
+        cliHarness: `Build or invoke via \`${cmds.dev}\` / \`${cmds.test}\` inside an isolated temporary directory (\`mkdtemp\`), passing non-interactive flags (\`--yes\`, \`--json\`) and asserting exact exit codes, \`stdout\`, \`stderr\`, and created files.`,
+        interactiveHarness: `Drive interactive terminal prompts inside an isolated PTY session to verify prompt ergonomics, help output, and Ctrl+C cancellation cleanup.`,
+        doctorCheck: `Confirm \`${cmds.build}\` succeeds, binary/entrypoint resolves, and working directory is a disposable temp folder.`,
+        evidenceTargets:
+          "Captured command invocation, exit code (0 on success, non-zero on invalid input), redacted stdout/stderr diff, and generated filesystem tree.",
+      };
+    case "api":
+      return {
+        surfaceLabel: "Backend API / Service",
+        cliHarness: `Run \`${cmds.test}\` plus scripted HTTP/ASGI/httptest requests exercising auth, tenant isolation, validation errors (400/401/403), idempotency, and persisted \`${blueprint.stack.database}\` state.`,
+        interactiveHarness: `Boot \`${cmds.dev}\` against a disposable test database, run end-to-end \`curl\`/script sequences across multi-step workflows, and inspect OpenAPI/health endpoints.`,
+        doctorCheck: `Confirm health endpoint returns ready, migrations are applied cleanly on a test schema, and required env vars are set.`,
+        evidenceTargets:
+          "HTTP status codes, redacted response JSON, database row/state assertions before & after mutations, and clean server logs.",
+      };
+  }
+}
+
+function buildVerifySkill(blueprint: ProjectBlueprint): SkillSpec {
+  const surface = resolveStackSurface(blueprint.stack);
+  const guide = surfaceHarnessGuide(surface, blueprint);
+  const cmds = blueprint.codeStandards.verificationCommands;
+
+  const featureFiles = blueprint.project.coreWorkflows.map((wf, index) => {
+    const slug = slugifyProjectName(wf.name) || `feature-${index + 1}`;
+    const fileName = `${String(index + 1).padStart(2, "0")}-${slug}.md`;
+    const content = `# Feature ${index + 1}: ${wf.name}
+
+**Surface:** ${guide.surfaceLabel}
+**Trigger:** ${wf.trigger}
+**Expected Outcome:** ${wf.outcome}
+
+## Sub-features & Journey Steps
+${wf.steps.map((s, i) => `${i + 1}. ${s}`).join("\n")}
+
+## How to Get to It (User POV)
+- Start from a clean, seeded test state and trigger: *${wf.trigger}*.
+
+## Driving It With \`/verify cli\` ($20-Plan Default — Near-Zero Credits)
+- Execute the domain/route/CLI integration test covering **${wf.name}** via \`${cmds.test}\` (or a dedicated headless CLI script).
+- Assert observable state & side effects:
+${wf.acceptanceChecks.map((c) => `  - [ ] ${c}`).join("\n")}
+
+## Edge Cases & Gotchas (Never Weaken Checks to Force Green)
+${wf.edgeCases.map((e) => `- ${e}`).join("\n")}
+`;
+    return {
+      slug,
+      fileName,
+      title: wf.name,
+      relativePath: `features/${fileName}`,
+      content,
+      description: `Pre-seeded user-POV verification journey for ${wf.name}.`,
+    };
+  });
+
+  const featuresReadme = `# ${blueprint.project.name} — User-POV Feature Verification Map
+
+Maintained by \`/verify\` and \`/verify maintain\`. Each file defines a real user-facing journey, how to prove it cheaply via **\`/verify cli\`** (default), and edge-case gotchas.
+
+## Cost-Conscious Modes
+- **\`/verify cli\` (Default — Recommended for $20/mo Plans):** Runs deterministic local CLI/headless harnesses and reads compact pass/fail output (**near-zero extra token cost**).
+- **\`/verify interactive\` (Opt-In Visual Pass):** Launches the live ${guide.surfaceLabel.toLowerCase()} only when you explicitly want visual layout/motion inspection before a release.
+- **\`/verify maintain\`:** Audits this map against current source code so journeys never rot as ${blueprint.project.name} evolves.
+
+## Mapped Features
+${featureFiles.map((f) => `- [\`${f.fileName}\`](./${f.fileName}) — **${f.title}**`).join("\n")}
+`;
+
+  const content = `---
+name: verify
+description: Standalone user-POV verification for ${blueprint.project.name} (${guide.surfaceLabel}). Supports '/verify cli' (default credit-saving CLI proof), '/verify interactive' (opt-in live visual proof), and '/verify maintain' (feature-map upkeep).
+---
+
+# /verify — User-POV Verification & Feature Map for ${blueprint.project.name}
+
+Prove that **${blueprint.project.name}** genuinely works the way a real user experiences it—beyond *"it compiles"*—while respecting subscription token budgets.
+
+## Choose Mode First (Default = \`/verify cli\`)
+- **\`/verify cli\` (Default when invoked as bare \`/verify\`):** Execute local CLI/headless harnesses only. Fast, deterministic, and **near-zero extra token cost** (ideal for $20/mo plans).
+- **\`/verify interactive\`:** Run **only** when the user explicitly asks for a live browser, simulator, or desktop visual walkthrough.
+- **\`/verify maintain\`:** Reconcile \`.agents/skills/verify/features/README.md\` and sibling feature files against current source code.
+
+---
+
+## 1. Doctor (Read-Only Pre-Flight Check)
+Before driving anything, verify the target is healthy:
+- ${guide.doctorCheck}
+- Refuse to double-drive or wipe a shared user session; use isolated test ports, temp directories, or test accounts.
+
+## 2. Drive Real User Journeys (\`.agents/skills/verify/features/README.md\`)
+Read \`.agents/skills/verify/features/README.md\` and the target feature file(s):
+- **In \`/verify cli\` mode:** ${guide.cliHarness}
+- **In \`/verify interactive\` mode:** ${guide.interactiveHarness}
+- Exercise the **real user path and public boundaries**—never internal test-only setters or mocked-out core logic.
+
+## 3. Capture Proof Evidence
+Collect concrete, redacted evidence (redact any tokens/keys as \`<REDACTED>\`):
+- ${guide.evidenceTargets}
+- If a precondition or seed step is missing, report \`BLOCKED\` and note the prerequisite under that feature's \`Gotchas\` rather than weakening the test.
+
+## 4. Cleanup Without Destroying Evidence
+- Tear down only the processes, scratch directories, or test records started by this run (never kill unrelated user processes by generic name).
+- Confirm captured test output/artifacts still exist after teardown.
+
+---
+
+## Upkeep Mode (\`/verify maintain\`)
+When asked to run \`/verify maintain\`:
+1. Compare \`.agents/skills/verify/features/README.md\` and its feature files against current routes/commands/screens (via \`graphify query\`).
+2. **Edit Scope:** Modify **only** files inside \`.agents/skills/verify/\` (and its \`.claude/skills/verify/\` mirror when present). If you discover broken product behavior, report it as a **Product Regression**—do not paper over broken code by weakening feature-map expectations.
+3. Re-run \`/verify cli\` on any updated journey to prove the recipe works before declaring \`clean\` or \`updated\`.
+
+## Completion Criterion
+Done when every requested feature journey has executed end-to-end in the chosen mode, cleanup has completed cleanly, and you report an explicit **\`PASS\`**, **\`PASS + NOTES\`**, or **\`FAIL\`** verdict citing exact command outputs and side-effect checks.
+`;
+
+  return {
+    id: "verify",
+    content,
+    description:
+      "Standalone credit-conscious user-POV verification (/verify cli, /verify interactive, /verify maintain) with pre-seeded feature journeys.",
+    extraFiles: [
+      {
+        relativePath: "features/README.md",
+        content: featuresReadme,
+        description:
+          "Index of user-POV feature verification journeys and credit-saving CLI vs. interactive modes.",
+      },
+      ...featureFiles.map((f) => ({
+        relativePath: f.relativePath,
+        content: f.content,
+        description: f.description,
+      })),
+    ],
+  };
+}
+
+function buildDiagnoseSkill(blueprint: ProjectBlueprint): SkillSpec {
+  const profile = BUILDER_PROFILES[blueprint.builderProfile];
+  const cmds = blueprint.codeStandards.verificationCommands;
+
+  const content = `---
+name: diagnose
+description: Disciplined root-cause loop for hard bugs, flaky failures, 3-strike /graph stalls, and performance bottlenecks in ${blueprint.project.name}. Use when something throws, fails, behaves unexpectedly, or runs slowly.
+---
+
+# /diagnose — Red-Loop Bug Diagnosis & Evidence-Driven Performance
+
+Solve hard bugs and performance regressions through **observable CLI feedback loops**—never by staring at code and guessing. Redact any secret in outputs as \`<REDACTED>\`.
+
+## Communication Style (${profile.label})
+${profile.agentCommunicationSummary}
+
+---
+
+## Branch A — Bug & Regression Diagnosis (6 Mandatory Phases)
+
+### Phase 1: Build a Tight, Red-Capable CLI Loop
+Construct **one fast, deterministic, unattended command** (failing test in \`${cmds.test}\`, \`curl\`/HTTP script, CLI invocation, or minimal harness) that drives the real bug path and goes **red on this exact symptom**:
+- **Completion Criterion (No Red Command = No Phase 2):** Name the single command, run it once, and show its redacted failing output. Stop and ask the user for environment/trace access if a loop genuinely cannot be constructed—do not theorize without a loop.
+
+### Phase 2: Reproduce & Minimize
+Shrink inputs, config, and steps one cut at a time (re-running the loop after each cut) until **every remaining element is load-bearing** (removing any piece makes the loop go green).
+
+### Phase 3: Rank 3–5 Falsifiable Hypotheses
+List **3–5 ranked hypotheses** before editing code. State a concrete prediction for each:
+> *"If <X> is the root cause, changing <Y> will make the red loop turn green."*
+
+### Phase 4: Targeted \`[DEBUG-xxxx]\` Instrumentation
+Test one variable at a time. Prefix any temporary log with a unique tag such as \`[DEBUG-7f2a]\` so Phase 6 cleanup is a single grep.
+
+### Phase 5: Real-Seam Regression Test, Fix & Compounding Ratchet
+1. Turn the minimal repro into an automated test at the **real behavioral seam** (watch it fail first).
+2. Fix the root cause (never slap a rationalization comment on a symptom) and watch the test + \`${cmds.test}\` pass.
+3. **Apply the Compounding Trust Ratchet (\`AGENTS.md\`):** Lock the class of bug into a type/schema constraint, lint/structural check, or seam test + \`context/lessons.md\` entry so it cannot recur.
+
+### Phase 6: Cleanup Gate
+- [ ] Original un-minimized repro passes cleanly
+- [ ] Zero \`[DEBUG-...]\` tags or throwaway scripts remain (\`grep\` verified)
+- [ ] \`graphify update .\` executed
+
+---
+
+## Branch B — Performance Bottlenecks (\`measure → diagnose → propose → implement → remeasure → keep or revert\`)
+
+Use when **${blueprint.project.name}** has a latency, query, memory, render, or bundle-size regression:
+
+1. **Measure Baseline First:** Capture real wall-clock latency, query count / \`EXPLAIN\` plan, memory, or bundle size before touching code. Never invent numbers.
+2. **Prove the Bottleneck:** Use profiling output and \`graphify query\` to isolate the exact hotspot (N+1 queries, waterfalls, missing indexes, oversized client imports, unnecessary re-renders).
+3. **Protect Auth & Tenant Safety:** Correctness outranks speed. Never cache user/tenant-scoped data with a key that could leak across accounts or serve stale authorization state; obtain approval before adding DB indexes or schema changes.
+4. **Propose Minimal Fix → Implement → Remeasure:** Re-run the exact baseline benchmark plus \`${cmds.test}\` and \`${cmds.build}\`:
+   - **Keep** only when numbers prove a meaningful gain and all checks stay green.
+   - **Revert immediately** if metrics do not improve, regress, or add complexity that does not pay for itself.
+`;
+
+  return {
+    id: "diagnose",
+    content,
+    description:
+      "6-phase red-repro bug diagnosis loop merged with measure -> fix -> remeasure performance optimization.",
   };
 }
 
@@ -225,58 +460,60 @@ function buildReviewSkill(blueprint: ProjectBlueprint): SkillSpec {
   const cmds = blueprint.codeStandards.verificationCommands;
   const uiCheckBlock = blueprint.stack.hasUi
     ? `
-## 4. UI, Viewport & State Completeness Check
-Compare UI changes against \`context/ui-tokens.md\`, \`context/ui-rules.md\`, \`context/ui-registry.md\`, and the approved blueprint:
-- Verify \`loading\`, \`empty\`, \`populated\` (including long titles/content at narrow mobile widths), \`validation\`, \`error\`, and \`permission-limited\` states.
-- Check mobile + desktop responsiveness, keyboard focus/accessibility, neutral-first surface restraint, and reuse of existing registered patterns.
+## 4. UI Craft, Zero-Native-Controls & State Completeness Audit
+Audit modified UI files against \`context/ui-tokens.md\`, \`context/ui-rules.md\`, and \`context/ui-registry.md\`:
+- **Zero Native Browser Controls:** Flag raw \`<select>\`/\`<option>\`, native checkboxes/radios, browser \`type="search"\` cancel icons, or \`window.alert()\`/\`confirm()\` as defects—require custom themed components.
+- **Persistent-Shell Skeletons & Contrast:** Confirm route loading states keep mounted top/bottom navigation solid while rendering layout-accurate shimmer skeletons, and verify contrast in both dark and light modes.
+- **States & Ergonomics:** Verify \`loading\`, \`empty\`, \`populated\` (long text on narrow mobile widths), \`validation/error\`, and \`>= 44px\` touch targets.
 `
     : "";
 
+  const antiFalsificationNum = blueprint.stack.hasUi ? "5" : "4";
+  const outputNum = blueprint.stack.hasUi ? "6" : "5";
+
   const content = `---
 name: review
-description: Read-only independent assessor for ${blueprint.project.name}. Verifies blueprint contracts, project-specific domain risks, exact stack commands, Graphify code truth, and Anti-Falsification rules, returning actionable failed-unit reports.
+description: Read-only independent assessor for ${blueprint.project.name}. Audits CLI verification commands, domain risks, comment hygiene, UI craft, and Anti-Falsification rules, returning bounded failed-unit repair packets.
 ---
 
 # /review — Independent Verification & Anti-Falsification Audit
 
-Determine whether the built implementation genuinely satisfies the approved \`/architect\` blueprint, task acceptance checks, \`context/*\` invariants, and \`context/lessons.md\`.
+Verify whether the implementation genuinely satisfies the approved \`/architect\` blueprint, \`context/*\` invariants, and \`context/lessons.md\`.
 
-> **Read-Only Assessor Boundary:** \`/review\` inspects, runs verification checks, and reports structured findings to \`/graph\` (or the user). Do **NOT** silently rewrite features, alter architecture, or update \`context/progress-tracker.md\`${blueprint.stack.hasUi ? " or `context/ui-registry.md`" : ""} directly during review.
+> **Read-Only Assessor Boundary:** Inspect code, run CLI verification checks, and report structured findings. Leave application source files, \`context/progress-tracker.md\`${blueprint.stack.hasUi ? ", and `context/ui-registry.md`" : ""} untouched during \`/review\`.
 
 ## Communication Style (${profile.label})
 ${profile.agentCommunicationSummary}
 
 ---
 
-## 1. Establish Review Scope & Mechanical Code Truth
-1. Read \`AGENTS.md\`, the approved blueprint in \`context/blueprints/\`, any active \`.graph/runs/\` record, \`context/lessons.md\`, and only the \`context/*\` files relevant to the reviewed scope.
-2. Inspect actual Git diff / source files and, once \`graphify-out/graph.json\` exists, run \`graphify query\` to confirm that claimed modules, routes, and boundaries exist on the active branch and are wired together.
+## 1. Establish Scope & Graphify Code Truth
+1. Read \`AGENTS.md\`, the approved blueprint in \`context/blueprints/\`, active \`.graph/runs/\` state, \`context/lessons.md\`, and only the \`context/*\` files relevant to the diff.
+2. Inspect the actual Git diff and run \`graphify query\` (when \`graphify-out/graph.json\` exists) to verify claimed modules, seams, and wiring exist on this branch.
 
-## 2. Run Exact Stack Verification Commands
-Execute and observe real output (passing isolated unit tests alone does not prove end-to-end integration works):
+## 2. Run Exact Stack CLI Verification Commands
+Execute and observe real CLI output (credit-fast—do not launch interactive browsers inside \`/review\`):
 ${cmds.typecheck ? `- Typecheck: \`${cmds.typecheck}\`\n` : ""}${cmds.lint ? `- Lint: \`${cmds.lint}\`\n` : ""}- Automated Tests: \`${cmds.test}\`
 - Production Build: \`${cmds.build}\`
 
-## 3. Audit ${blueprint.project.name} Domain Risks & Architecture Boundaries
+## 3. Audit ${blueprint.project.name} Domain Risks, Seams & Comment Hygiene
 Check every applicable project-specific risk invariant:
 ${renderDomainRiskChecks(blueprint)}
 
 Also verify:
-- Server-side authentication and workspace/tenant/role authorization (\`context/architecture.md\`); reject UI-only permission checks as **Critical**.
-- Business logic kept out of presentation layers, external SDKs isolated behind adapters (\`context/library-docs.md\`), and external inputs validated (\`context/code-standards.md\`).
+- **Server-Side Auth & Tenant Scope (\`context/architecture.md\`):** Reject UI-only permission hiding or unscoped queries as **Critical**.
+- **CLI-Verifiable Seams & Adapter Boundaries:** Business logic lives in testable domain/service modules; external SDKs sit behind adapters (\`context/library-docs.md\`).
+- **Comment Hygiene (\`context/code-standards.md\`):** Flag noisy AI narration/rationalization comments (\`// fetch user\`, workaround excuses, \`TODO\` stubs) for removal, and verify load-bearing **\`WHY\` / invariant comments** are present on subtle security, concurrency, or external-API constraints.
 ${uiCheckBlock}
-## ${blueprint.stack.hasUi ? "5" : "4"}. Mandatory Anti-Falsification Audit
-Explicitly inspect modified implementation and test files for:
-- Hardcoded return values or branch shortcuts written solely to make a test pass
-- Hollow or tautological assertions (e.g., \`expect(true).toBe(true)\`, asserting only mock calls while real behavior is untested)
+## ${antiFalsificationNum}. Mandatory Anti-Falsification & Behavioral Test Audit
+Inspect modified code and tests for:
+- Hardcoded return values or branch shortcuts written solely to pass a test
+- Hollow or mock-only assertions (e.g., \`expect(true).toBe(true)\`, or mocking the unit under test instead of asserting real behavioral outcomes)
 - Stubbed, \`TODO\`, or no-op handlers masquerading as completed workflows
-- Skipped/muted tests (\`skip\`, \`only\`, commented-out assertions) or suppressed type/lint errors hiding defects
-- Claims of passing builds, migrations, or flows that were never actually executed
+- Skipped/muted tests (\`skip\`, \`only\`) or suppressed type/lint errors hiding defects
 
-## ${blueprint.stack.hasUi ? "6" : "5"}. Evidence Labels & Actionable Output Report
-Classify every check honestly as **\`Confirmed\`** (directly executed & verified in code/Graphify), **\`Likely\`** (inferred from inspection, not executed), or **\`Not Verified\`** (could not be checked).
-
-Return **\`PASS\`**, **\`PASS WITH ISSUES\`**, or **\`BLOCKED\`** using severities **\`Critical\`**, **\`Major\`**, **\`Moderate\`**, or **\`Minor\`**, with reproducible repair scopes so \`/graph\` can return *only* the failed unit:
+## ${outputNum}. Evidence Labels & Actionable Output Report
+Label every check **\`Confirmed\`** (executed & observed), **\`Likely\`** (inspected, not executed), or **\`Not Verified\`**. Return **\`PASS\`**, **\`PASS WITH ISSUES\`**, or **\`BLOCKED\`**:
 
 \`\`\`markdown
 # Review — [Feature or Task Scope]
@@ -284,23 +521,20 @@ Return **\`PASS\`**, **\`PASS WITH ISSUES\`**, or **\`BLOCKED\`** using severiti
 ## Result
 PASS | PASS WITH ISSUES | BLOCKED
 
-## Scope
-Reviewed files/branch, approved blueprint reference, and task IDs.
-
 ## Task Assessment (for \`/graph\`)
 - \`T1\`: verified | failed | not verified — brief reason
 
 ## Findings (Actionable Repair Packets)
 ### [Critical | Major | Moderate | Minor] — [Short Title]
-- **Failed Unit:** \`path/to/file\` (Task ID if applicable)
-- **Reproducible Condition:** [Exact input, viewport, state, or command]
-- **Expected:** [Approved blueprint / context requirement]
-- **Found:** [Actual observed behavior]
-- **Permitted Repair Scope:** [Smallest module/file scope to fix without touching working neighbors]
+- **Failed Unit:** \`path/to/file\` (Task ID)
+- **Reproducible Condition:** [Exact input, viewport, state, or CLI command]
+- **Expected:** [Blueprint / context invariant]
+- **Found:** [Observed behavior]
+- **Permitted Repair Scope:** [Smallest file/module boundary]
 - **Required Recheck:** [Local check + integration check]
 
-## Candidate Lesson (when a non-obvious defect was caught)
-- **Rule / Evidence / Applies To:** [1-line candidate for \`context/lessons.md\`, if warranted]
+## Compounding Ratchet Candidate ("Who Catches This Tomorrow?")
+- **Structural Guard + Lesson:** [Type, lint rule, structural test, or \`context/lessons.md\` entry to lock in]
 
 ## Verification Evidence
 - Commands run & observed results (\`Confirmed\` / \`Likely\` / \`Not Verified\`)
@@ -312,155 +546,164 @@ Reviewed files/branch, approved blueprint reference, and task IDs.
     id: "review",
     content,
     description:
-      "Read-only assessor auditing domain risk invariants, Anti-Falsification rules, and Graphify truth with actionable repair packets.",
+      "Read-only assessor auditing CLI checks, domain risks, comment/UI craft, Anti-Falsification, and Compounding Ratchet candidates.",
   };
 }
 
 function buildRememberSkill(blueprint: ProjectBlueprint): SkillSpec {
+  const owningTargets = blueprint.stack.hasUi
+    ? "`context/code-standards.md`, `context/architecture.md`, or `context/ui-rules.md`"
+    : "`context/code-standards.md` or `context/architecture.md`";
+
   const content = `---
 name: remember
-description: Save or restore concise, secret-free session handoffs in memory.md across chats or coding environments (${blueprint.agentTargets.join(", ")}).
+description: Manage session handoffs in memory.md ('/remember save', '/remember restore') or permanently lock a user preference/correction into project structure and context ('/remember rule').
 ---
 
-# /remember — Portable Session Continuity for ${blueprint.project.name}
+# /remember — Session Continuity & Permanent Rule Lock for ${blueprint.project.name}
 
-Manage temporary session continuity in \`memory.md\`. Supports two explicit modes:
-- \`/remember save\`
-- \`/remember restore\`
+Supports three explicit modes:
+- \`/remember save\` — write a concise, secret-free session handoff to \`memory.md\`
+- \`/remember restore\` — reconcile \`memory.md\` against live Git + Graphify truth
+- \`/remember rule <instruction>\` — lock a repeated preference or correction permanently into structure + \`context/\`
 
-If invoked as bare \`/remember\` without a mode and intent is ambiguous, ask whether to **save** or **restore**.
-
-## Information Ownership & Security Rules
-- **Temporary Handoff Only:** \`memory.md\` never replaces \`AGENTS.md\`, \`context/*\`, approved blueprints in \`context/blueprints/\`, \`.graph/runs/\`, \`context/lessons.md\`, or \`context/progress-tracker.md\`. Reference those file paths instead of copying their contents or task tables into \`memory.md\`.
-- **Strict Secret Ban:** NEVER write API keys, tokens, passwords, cookies, connection strings, webhook secrets, or private user data into \`memory.md\`.
+If invoked as bare \`/remember\` without arguments, ask whether to **save**, **restore**, or **lock a permanent rule**.
+**Strict Secret Ban:** Never write API keys, tokens, passwords, cookies, or private credentials into \`memory.md\` or \`context/\`.
 
 ---
 
-## Save Mode (\`/remember save\`)
-1. Inspect the active Git branch, working-tree status, any active \`.graph/runs/<task-slug>.md\` record, and current code state (via \`graphify query\` if needed).
-2. If \`memory.md\` already contains an active handoff from an unfinished session, briefly summarize what it holds before replacing it.
-3. Write a concise handoff (keep under ~100 lines—never a chat transcript) to \`memory.md\`:
+## 1. Save Mode (\`/remember save\`)
+1. Inspect active Git branch, working tree, active \`.graph/runs/\` file, and \`graphify query\` state.
+2. Summarize any existing unfinished handoff in \`memory.md\` before replacing it.
+3. Write a compact handoff (under ~90 lines; cite \`context/\` and \`.graph/runs/\` paths rather than duplicating them):
 
 \`\`\`markdown
 # Memory — [Active Feature or Session]
 
 **Last updated:** [YYYY-MM-DD HH:mm]
-**Git branch:** [branch name + clean/dirty working tree]
-**Blueprint / Graph run:** [paths in \`context/blueprints/\` and \`.graph/runs/\`, if active]
+**Git branch:** [branch + clean/dirty status]
+**Active Blueprint / Graph Run:** [paths in \`context/blueprints/\` and \`.graph/runs/\`, if any]
 
-## Work Completed This Session
-- [Concise factual items]
+## Completed This Session
+- [Verified items]
 
-## Session-Specific Decisions (Not Yet in \`context/\`)
-- [Only temporary implementation context; durable rules belong in \`context/\`]
-
-## Current State & Unfinished Work
-- [What works, uncommitted edits, or active blockers]
+## Unfinished Work & Current State
+- [In-progress files, uncommitted edits, or blockers]
 
 ## Next Session Starts With
-1. [Single concrete next step — e.g., \`/graph resume <run-slug>\`]
-
-## Open Questions
-- [Only unresolved blockers]
+1. [Single concrete command — e.g., \`/graph resume <slug>\`]
 \`\`\`
 
-4. Do **not** mark \`.graph/runs/\` tasks verified or update \`context/progress-tracker.md\` inside \`/remember save\`. Confirm: *\`Memory saved to memory.md.\`*
+4. Confirm: *\`Memory saved to memory.md.\`*
 
 ---
 
-## Restore Mode (\`/remember restore\`)
-1. Read \`memory.md\` and \`AGENTS.md\` (do not mechanically read every context file on restore).
-2. Reconcile \`memory.md\` against reality: check the active Git branch, any referenced \`.graph/runs/\` file, and \`graphify query\` (when \`graphify-out/graph.json\` exists). **If newer code or durable \`context/\` conflicts with stale \`memory.md\`, actual code and \`context/\` win.**
-3. Report concisely:
-   - Work being resumed & active references
-   - Verified state vs. uncommitted/uncertain items
-   - Recommended next action & any open questions
-4. **Wait for user confirmation** before starting implementation on a standalone restore (or return context to \`/graph\` if called inside an authorized graph resume).
+## 2. Restore Mode (\`/remember restore\`)
+1. Read \`memory.md\` and \`AGENTS.md\`.
+2. Reconcile against live Git status, referenced \`.graph/runs/\` state, and \`graphify query\`. **Live code and durable \`context/\` always outrank stale \`memory.md\` notes.**
+3. Report verified state, uncommitted work, and the single recommended next step, then **wait for user confirmation** before editing code.
+
+---
+
+## 3. Permanent Rule Lock (\`/remember rule\`)
+Use whenever the user states a standing preference, repeats an instruction, or says *"lock this in"*:
+1. **Encode in Structure First:** Add or update the type/schema constraint, lint rule, shared UI/service helper, or structural test that enforces the rule mechanically.
+2. **Pin in Owning Context:** Update ${owningTargets} and append a compact \`Rule / Evidence / Structural Guard / Applies To\` entry in \`context/lessons.md\`.
+3. Confirm in one line: *\`Locked in permanently: [structural guard + context file path].\`*
 `;
 
   return {
     id: "remember",
     content,
     description:
-      "Two-mode (/remember save & /remember restore) secret-free session handoff skill.",
+      "Three-mode continuity & rule-ratchet skill (/remember save, /remember restore, /remember rule).",
   };
 }
 
-function buildPerformanceReviewSkill(blueprint: ProjectBlueprint): SkillSpec {
-  const cmds = blueprint.codeStandards.verificationCommands;
+function buildDesignSystemSkill(blueprint: ProjectBlueprint): SkillSpec {
+  const surface = resolveStackSurface(blueprint.stack);
+  const inspirationNote =
+    blueprint.ui?.inspirationSources && blueprint.ui.inspirationSources.length > 0
+      ? `\nConfigured inspiration references in \`context/ui-tokens.md\`: ${blueprint.ui.inspirationSources.join(", ")}\n`
+      : "";
 
   const content = `---
-name: performance-review
-description: Evidence-driven performance optimization workflow (measure -> diagnose -> propose -> approve -> implement -> remeasure -> keep or revert) for ${blueprint.project.name}.
+name: design-system
+description: Extract deep 8-layer UI/UX craft from 1–2 inspiration URLs or user brand specs for ${blueprint.project.name} (${surface}). Codifies dual-theme contrast, custom non-native controls, skeleton choreography, and fluid motion into context/ui-tokens.md and context/ui-rules.md.
 ---
 
-# /performance-review — Evidence-Driven Optimization
+# /design-system — Deep Reference Inspiration & UI Craft Extractor
 
-Use when **${blueprint.project.name}** has a measured latency, query, memory, render, or bundle bottleneck. Never optimize based on guesswork.
-
-\`\`\`text
-measure → identify bottleneck → propose smallest fix → approve → implement → remeasure → keep or revert
-\`\`\`
+Use when the user shares 1–2 website/app URLs they love, brings an existing design system, or asks to establish/upgrade the visual and interaction language of **${blueprint.project.name}**.${inspirationNote}
+> **Why This Skill Exists:** Non-designers share reference links expecting the *complete feel*—how menus open, how pages load, how contrast pops, how mobile feels—not just two copied hex colors left on top of stiff browser defaults.
 
 ---
 
-## 1. Measure Baseline First
-Read \`AGENTS.md\`, \`context/architecture.md\`, and \`context/code-standards.md\`. Capture concrete baseline metrics before editing code (e.g., route/API wall-clock latency, DB query count & \`EXPLAIN\` plan, bundle size, render count, or Core Web Vitals). Never fabricate numbers.
+## 1. Inspect Reference Sources Deeply (Beyond Colors)
+Inspect the provided URLs, screenshots, or design tokens and analyze **all 8 UI/UX Craft Layers**:
 
-## 2. Diagnose Actual Bottleneck
-Use profiling output and \`graphify query\` to pinpoint the real cause (e.g., request waterfalls, N+1 queries, unbounded fetches, missing/unselective indexes, oversized client bundles, unnecessary re-renders).
+1. **Dual-Theme Surface & Contrast Architecture:**
+   - Stepped background canvas vs. elevated card vs. floating popover surfaces, crisp border/input alpha ratios, and WCAG-readable secondary copy in **both** dark mode and high-contrast light mode.
+2. **Custom Controls (Zero Browser/OS Default Widgets):**
+   - Custom select/dropdown popovers (or mobile bottom sheets), custom checkboxes/switches, custom search inputs with clear buttons, custom dialogs, and slim themed scrollbars—eliminating every raw \`<select>\`, \`<option>\`, and default OS widget.
+3. **Loading Choreography & Perceived Speed:**
+   - Persistent navigation shell (keep mounted top/bottom bars solid during navigation!), layout-matched shimmer skeletons mirroring exact card/list/editor shapes, top route-transition progress bar, and \`<16ms\` active press feedback.
+4. **Motion & Fluidity Grammar:**
+   - Entrance/exit easing curves (e.g., \`cubic-bezier(0.22, 1, 0.36, 1)\`), subtle press scale (\`active:scale-[0.98]\`), restrained durations (\`150ms–280ms\`), and \`prefers-reduced-motion\` compliance.
+5. **Platform-True Ergonomics (${surface.toUpperCase()}):**
+   - Mobile: fixed bottom navigation bar + thumb-friendly sheets, \`>= 44px\` touch targets, \`>= 16px\` inputs (no iOS zoom). Desktop/Web: keyboard navigation (\`Escape\`, arrows, focus rings) and clean split-pane proportions.
+6. **Typography & Whitespace Rhythm:**
+   - Display vs. section vs. operational body vs. monospace hierarchy, tabular numerals for counts/metrics, and whitespace grouping before nested borders.
+7. **Complete Interactive States:**
+   - Explicit visual treatment for \`loading\`, \`empty\`, \`populated\` (long-string truncation), \`validation/error\`, and \`disabled\`.
+8. **Originality & Brand Integrity Guard:**
+   - Translate structural craft, spacing ratios, contrast logic, and motion feel into **${blueprint.project.name}**—never copy proprietary logos, brand names, illustrations, or marketing text from reference sites.
 
-## 3. Protect Correctness, Auth & Tenant Isolation
-- **Correctness outranks speed.** Never weaken server-side authorization or validation to shave milliseconds.
-- **Caching Safety:** Be strictly careful caching anything tied to user identity, workspace/tenant scope, permissions, billing, or balances. Never use a cache key that could leak one user's or organization's data to another, or serve stale authorization state.
-- **Database Indexes:** Evaluate query shape, selectivity, and write overhead before adding indexes; schema changes require explicit approval.
+## 2. Present Brief Synthesis & Codify Into Project Context
+1. Present a concise summary of the extracted tokens, control primitives, skeleton strategy, and motion rules for user confirmation (or apply directly when invoked with explicit user instructions).
+2. Update \`context/ui-tokens.md\` and \`context/ui-rules.md\` so every future \`/architect\`, \`/graph\`, and \`/review\` run enforces all 8 layers automatically.
+3. Build or align the foundational shared primitives (e.g., \`Button\`, \`Card\`, \`CustomSelect\`, \`Skeleton\`, \`ThemeToggle\`) and register proven patterns in \`context/ui-registry.md\` via \`/imprint\` once reviewed and approved.
 
-## 4. Propose Before Substantial Changes
-Present a concise report (**Baseline**, **Measured Bottleneck**, **Proposed Minimal Fix**, **Expected Gain**, **Correctness/Cache Risk**, **Verification Plan**) and obtain approval before structural or schema changes.
-
-## 5. Remeasure & Keep-or-Revert Gate
-Re-run the exact baseline measurement plus \`${cmds.test}\` and \`${cmds.build}\`:
-- **Keep** only if measurable improvement is confirmed AND all tests/invariants remain green.
-- **Revert immediately** if metrics do not improve, regress, or add complexity that does not pay for itself.
+## Completion Criterion
+Done when \`context/ui-tokens.md\` and \`context/ui-rules.md\` encode all 8 craft layers with zero placeholder values, zero native browser dropdown/checkbox leftovers remain in shared UI primitives, and \`graphify update .\` + stack CLI checks pass.
 `;
 
   return {
-    id: "performance-review",
+    id: "design-system",
     content,
     description:
-      "7-step measure -> diagnose -> propose -> remeasure -> keep/revert workflow with tenant-safe caching rules.",
+      "Extracts all 8 UI/UX craft layers (contrast, custom controls, skeletons, motion, ergonomics) from reference URLs into ui-tokens.md & ui-rules.md.",
   };
 }
 
 function buildImprintSkill(blueprint: ProjectBlueprint): SkillSpec {
   const content = `---
 name: imprint
-description: Record implemented, reviewed, and user-approved reusable UI patterns in context/ui-registry.md, or audit existing UI consistency.
+description: Record implemented, /review-verified, user-approved reusable UI patterns in context/ui-registry.md, or run Audit Mode to consolidate drifted UI components.
 ---
 
 # /imprint — UI Pattern Registry & Consistency Steward
 
-Preserve visual and interaction consistency across **${blueprint.project.name}** by maintaining \`context/ui-registry.md\`. Do **not** use \`/imprint\` to design future UI before code exists.
+Maintain \`context/ui-registry.md\` from **proven production code** in **${blueprint.project.name}**. Keep unbuilt or one-off UI out of the registry.
 
 ---
 
 ## Normal Mode (Recording a Proven Pattern)
-1. **Read UI Context & Code:** Read \`context/ui-tokens.md\`, \`context/ui-rules.md\`, and \`context/ui-registry.md\`, then inspect the actual implemented component(s).
-2. **Eligibility Gate — Only imprint when ALL are true:**
-   - Implemented in real project code
-   - Passed \`/review\`
+1. Read \`context/ui-tokens.md\`, \`context/ui-rules.md\`, and \`context/ui-registry.md\`, then inspect the implemented component file.
+2. **Binary Eligibility Gate — Require ALL Four:**
+   - Implemented in real project source code
+   - Passed \`/review\` (including zero native browser-default controls)
    - Approved by the user
-   - Genuinely reusable across more than one screen/flow
-   *(If the UI is feature-specific or one-off, stop and report: **\`No imprint needed — implementation is feature-specific.\`** Never pad \`context/ui-registry.md\` for activity.)*
-3. **Deduplicate First:** Check \`context/ui-registry.md\` to see whether this updates an existing pattern, adds a valid variant, or introduces a genuinely new pattern. Never encode competing patterns for the same job—if implementation conflicts with \`context/ui-tokens.md\` or \`context/ui-rules.md\`, surface the conflict for a decision instead of enshrining drift.
-4. **Record Concisely:** Add or update the entry in \`context/ui-registry.md\` using its exact Entry Format (filepath, surface/border, typography/spacing, states, responsive behavior, and usage guidance). Keep \`context/ui-registry.md\` compact and grounded in code evidence.
+   - Reused across two or more screens/flows
+   *(For one-off feature UI, stop and report: **\`No imprint needed — implementation is feature-specific.\`**)*
+3. **Deduplicate & Record:** Update an existing entry or add one concise entry using \`context/ui-registry.md\`'s exact table format (filepath, surface/border, typography/spacing, interactive states, responsive adaptation). Surface any token conflict rather than enshrining drift.
 
 ---
 
-## Audit Mode (When Asked to Audit Existing UI)
-1. Inspect implemented screens across the codebase (using \`graphify query\` where helpful).
-2. Identify repeated UI elements that have drifted into competing implementations.
-3. Report discrepancies clearly and recommend a single baseline—wait for confirmation before rewriting \`context/ui-registry.md\` or normalizing components.
+## Audit Mode (Consolidating Existing UI)
+1. Query implemented components across the codebase (via \`graphify query\`).
+2. Flag duplicate/drifted UI variants or leftover native browser controls (\`<select>\`, raw checkboxes, unstyled scrollbars).
+3. Recommend a single canonical component per pattern and wait for user confirmation before normalizing files.
 `;
 
   return {
@@ -474,33 +717,30 @@ Preserve visual and interaction consistency across **${blueprint.project.name}**
 function buildUiRefineSkill(blueprint: ProjectBlueprint): SkillSpec {
   const content = `---
 name: ui-refine
-description: Separate post-functional 5-pass UI refinement workflow for ${blueprint.project.name} (Information Architecture -> Screen Composition -> Responsive -> Visual -> States).
+description: Post-functional 5-pass UI refinement workflow for ${blueprint.project.name} (Information Architecture -> Screen Composition -> Responsive Ergonomics -> Dual-Theme Tokens & Custom Controls -> States & Motion).
 ---
 
 # /ui-refine — Post-Functional UI Refinement for ${blueprint.project.name}
 
-Use **only after** a feature or phase has been functionally implemented and reviewed:
-\`/graph (functional work complete) → [when requested] /ui-refine → refinement plan → approval → implementation → /review → /imprint\`
+Run **after** a feature is functionally complete and verified:
+\`/graph (functional work complete) → /ui-refine → refinement plan → user approval → implementation → /review → /imprint\`
 
 ---
 
 ## 1. Scope & Product Boundary Protection
-Read \`AGENTS.md\`, the completed feature's blueprint in \`context/blueprints/\`, \`context/ui-tokens.md\`, \`context/ui-rules.md\`, \`context/ui-registry.md\`, and \`context/lessons.md\`. Inspect related screens together when navigation or hierarchy connects them.
+Read \`AGENTS.md\`, the feature's blueprint in \`context/blueprints/\`, \`context/ui-tokens.md\`, \`context/ui-rules.md\`, \`context/ui-registry.md\`, and \`context/lessons.md\`.
+- **In Scope:** Hierarchy, decluttering, custom non-native controls, persistent-shell skeletons, dual-theme contrast, fluid motion, and mobile bottom-bar/sheet ergonomics.
+- **Requires \`/architect\`:** New product features, permission/auth rule changes, domain state-machine changes, or database schema edits.
 
-- **Allowed:** Improve grouping, hierarchy, reading order, progressive disclosure, action placement, responsive mobile adaptation (drawers/sheets/condensed rows), spacing, typography, states, and visual polish.
-- **Forbidden Without \`/architect\`:** Never silently add new product features, change permissions/authorization, alter domain state machines, or require new database fields. Surface any product/architecture question separately.
+## 2. Execute the 5 Refinement Passes in Order (Structure Before Polish)
+1. **Pass 1 — Information Architecture:** Group related controls, keep one primary CTA per screen, and move secondary/1-time options behind progressive disclosure.
+2. **Pass 2 — Screen Composition:** Establish instant reading order (*Where am I? What matters? What next?*) and cut redundant breadcrumbs, badges, or nested card borders.
+3. **Pass 3 — Platform-True Responsive Composition:** Use fixed bottom navigation / bottom sheets on mobile (\`>= 44px\` targets, \`>= 16px\` inputs) rather than shrinking desktop columns.
+4. **Pass 4 — Dual-Theme Tokens & Custom Controls:** Enforce high-contrast light + dark tokens from \`context/ui-tokens.md\`, reuse \`context/ui-registry.md\`, and replace any leftover native \`<select>\` or checkbox widgets.
+5. **Pass 5 — Complete States & Fluid Motion:** Verify persistent-shell shimmer skeletons (\`loading\`), \`empty\`, \`populated\` (long-string truncation), \`validation/error\`, \`<16ms\` press states, and \`prefers-reduced-motion\`.
 
-## 2. Run the 5 Refinement Passes in Order (Structure Before Decoration)
-1. **Pass 1 — Information Architecture:** What belongs together? What is primary vs. secondary vs. progressively disclosed?
-2. **Pass 2 — Screen Composition:** Establish unmistakable reading order (*Where am I? What matters? What can I do?*). Remove nested card clutter and detached actions.
-3. **Pass 3 — Intentional Responsive Composition:** Restructure mobile views intentionally (>= 44px touch targets, sheets/menus where appropriate) rather than merely shrinking desktop columns.
-4. **Pass 4 — Visual Token Alignment:** Apply \`context/ui-tokens.md\` (neutral-first surfaces + restrained brand accent) and reuse patterns from \`context/ui-registry.md\`.
-5. **Pass 5 — Complete State Quality:** Verify \`empty\`, \`loading\`, \`populated\`, \`editing\`, \`validation\`, \`error\`, \`disabled\`, and \`permission-limited\` states, plus long-text wrapping/truncation at narrow widths.
-
-## 3. Refinement Plan & Approval Gate
-Before making substantial UI edits, present a concise **\`# UI Refinement — [Scope]\`** plan (What Exists, Main UX Problems, Desktop & Mobile Direction, Per-Screen Keep/Change, Existing Patterns Reused) and **wait for explicit user approval**.
-
-After implementation, run \`graphify update .\` and \`/review\`, then run \`/imprint\` if a new reusable pattern was approved.
+## 3. Approval Gate & Completion Criterion
+Present a concise **\`# UI Refinement — [Scope]\`** plan (UX Gaps Found, Desktop & Mobile Changes, Patterns Reused) and **pause for explicit user approval** before editing code. Done when approved edits pass \`/review\` and \`graphify update .\`.
 `;
 
   return {
@@ -519,13 +759,18 @@ export function generateSkillFiles(
   const skills: SkillSpec[] = [
     buildArchitectSkill(blueprint),
     buildGraphSkill(blueprint),
+    buildVerifySkill(blueprint),
+    buildDiagnoseSkill(blueprint),
     buildReviewSkill(blueprint),
     buildRememberSkill(blueprint),
-    buildPerformanceReviewSkill(blueprint),
   ];
 
   if (blueprint.stack.hasUi) {
-    skills.push(buildImprintSkill(blueprint), buildUiRefineSkill(blueprint));
+    skills.push(
+      buildDesignSystemSkill(blueprint),
+      buildImprintSkill(blueprint),
+      buildUiRefineSkill(blueprint),
+    );
   }
 
   const files: GeneratedFile[] = [];
@@ -537,15 +782,31 @@ export function generateSkillFiles(
       kind: "skill",
       description: skill.description,
     });
+
+    if (skill.extraFiles) {
+      for (const extra of skill.extraFiles) {
+        files.push({
+          path: `.agents/skills/${skill.id}/${extra.relativePath}`,
+          content: extra.content,
+          kind: "skill",
+          description: extra.description,
+        });
+      }
+    }
   }
 
   if (layout.mirrorClaudeSkills) {
-    for (const skill of skills) {
+    const agentFiles = [...files];
+    for (const agentFile of agentFiles) {
+      const mirrorPath = agentFile.path.replace(
+        /^\.agents\/skills\//,
+        ".claude/skills/",
+      );
       files.push({
-        path: `.claude/skills/${skill.id}/SKILL.md`,
-        content: skill.content,
+        path: mirrorPath,
+        content: agentFile.content,
         kind: "claude-mirror",
-        description: `Exact Claude Code / T3 Code mirror of .agents/skills/${skill.id}/SKILL.md.`,
+        description: `Exact Claude Code / T3 Code mirror of ${agentFile.path}.`,
       });
     }
   }

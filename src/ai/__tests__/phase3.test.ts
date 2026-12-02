@@ -4,6 +4,7 @@ import { describe, expect, it } from "vitest";
 import {
   analyzeSpecification,
   generateProjectBlueprint,
+  parseInspirationSources,
   sanitizeAiError,
   tweakProjectBlueprint,
 } from "@/ai";
@@ -251,6 +252,46 @@ describe("Phase 3 — Stateless BYOK AI Pipeline", () => {
     );
     expect(archFile?.content).toContain("InsForge");
     expect(archFile?.content).not.toContain("Supabase");
+  });
+
+  it("parses and preserves caller-supplied inspirationSources and resolves platform surface during generation", async () => {
+    const parsed = parseInspirationSources(
+      "- https://linear.app\n• https://stripe.com\nhttps://linear.app\nCalm high-contrast daylight mode",
+    );
+    expect(parsed).toEqual([
+      "https://linear.app",
+      "https://stripe.com",
+      "Calm high-contrast daylight mode",
+    ]);
+
+    const seed = createBlueprintFromPreset({
+      projectName: "Craft Tracker",
+      tagline: "Precision desktop issue tracker",
+      overview: "Tauri desktop tracker with Linear-inspired polish",
+      presetId: "tauri-desktop",
+      builderProfile: "intermediate",
+      agentTargets: ["t3-code"],
+    });
+
+    const generated = await generateProjectBlueprint({
+      modelOverride: createJsonMockModel(seed),
+      specText: "Desktop issue tracker built with Tauri and React.",
+      builderProfile: "intermediate",
+      agentTargets: ["t3-code"],
+      clarificationAnswers: [],
+      inspirationSources: parsed,
+    });
+
+    expect(generated.validation.valid).toBe(true);
+    expect(generated.blueprint.stack.surface).toBe("desktop");
+    expect(generated.blueprint.ui?.inspirationSources).toContain(
+      "https://linear.app",
+    );
+    const tokensFile = generated.bundle.files.find(
+      (f) => f.path === "context/ui-tokens.md",
+    );
+    expect(tokensFile?.content).toContain("https://linear.app");
+    expect(tokensFile?.content).toContain("Calm high-contrast daylight mode");
   });
 
   it("sanitizes provider errors and redacts raw API keys", () => {

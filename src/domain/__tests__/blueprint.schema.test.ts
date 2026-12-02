@@ -4,8 +4,10 @@ import {
   STACK_PRESET_LIST,
   clarificationQuestionSchema,
   createBlueprintFromPreset,
+  inferPlatformSurface,
   projectBlueprintSchema,
   resolveAgentLayout,
+  resolveStackSurface,
   slugifyProjectName,
 } from "@/domain";
 
@@ -59,8 +61,91 @@ describe("Core Domain — Builder Profiles, Agent Targets & Stack Presets", () =
         true,
       );
       expect(blueprint.stack.hasUi).toBe(preset.hasUi);
+      expect(blueprint.stack.surface).toBe(preset.surface);
       expect(Boolean(blueprint.ui)).toBe(preset.hasUi);
     }
+  });
+
+  it("supports Desktop (tauri-desktop), CLI (node-cli), and custom platform surface detection", () => {
+    const desktopBp = createBlueprintFromPreset({
+      projectName: "VaultNote Desktop",
+      tagline: "Offline encrypted markdown studio",
+      overview: "Cross-platform desktop notes app",
+      presetId: "tauri-desktop",
+      builderProfile: "intermediate",
+      agentTargets: ["t3-code", "codex"],
+      inspirationSources: ["https://linear.app", "https://raycast.com"],
+    });
+    expect(resolveStackSurface(desktopBp.stack)).toBe("desktop");
+    expect(desktopBp.ui?.inspirationSources).toEqual([
+      "https://linear.app",
+      "https://raycast.com",
+    ]);
+
+    const cliBp = createBlueprintFromPreset({
+      projectName: "ShipFast CLI",
+      tagline: "Release automation CLI",
+      overview: "Command-line release tool",
+      presetId: "node-cli",
+      builderProfile: "experienced",
+      agentTargets: ["codex"],
+    });
+    expect(resolveStackSurface(cliBp.stack)).toBe("cli");
+    expect(cliBp.stack.hasUi).toBe(false);
+    expect(cliBp.ui).toBeUndefined();
+
+    expect(
+      inferPlatformSurface({
+        presetId: "custom",
+        hasUi: true,
+        framework: "Flutter + Dart",
+        deployment: "App Store & Google Play",
+      }),
+    ).toBe("mobile");
+    expect(
+      inferPlatformSurface({
+        presetId: "custom",
+        hasUi: true,
+        framework: "Electron + React",
+      }),
+    ).toBe("desktop");
+    expect(
+      inferPlatformSurface({
+        presetId: "custom",
+        hasUi: false,
+        framework: "Cobra Go CLI",
+      }),
+    ).toBe("cli");
+  });
+
+  it("remains backwards-compatible with saved v2 blueprints omitting stack.surface & ui.inspirationSources", () => {
+    const modern = createBlueprintFromPreset({
+      projectName: "Legacy Saved App",
+      tagline: "Saved before v3",
+      overview: "Existing saved blueprint in database",
+      presetId: "nextjs-insforge",
+      builderProfile: "first-time",
+      agentTargets: ["t3-code"],
+    });
+
+    const legacyPayload = {
+      ...modern,
+      stack: { ...modern.stack, surface: undefined },
+      ui: modern.ui
+        ? {
+            designDirection: modern.ui.designDirection,
+            componentLibrary: modern.ui.componentLibrary,
+            tokens: modern.ui.tokens,
+            interactionRules: modern.ui.interactionRules,
+            responsiveBreakpoints: modern.ui.responsiveBreakpoints,
+            accessibilityRules: modern.ui.accessibilityRules,
+          }
+        : undefined,
+    };
+
+    const parsed = projectBlueprintSchema.parse(legacyPayload);
+    expect(resolveStackSurface(parsed.stack)).toBe("web");
+    expect(parsed.ui?.inspirationSources ?? []).toEqual([]);
   });
 });
 

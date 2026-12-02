@@ -257,11 +257,16 @@ Implementation rules and conventions for **${blueprint.stack.language}** / **${b
 
 ---
 
-## Engineering Mindset
+## Engineering Mindset & CLI-Verifiable Seams
 - Read the approved blueprint and inspect adjacent code before introducing new patterns.
-- Prefer simple, explicit, readable code over premature abstractions.
-- Keep changes tightly scoped to the approved task; do not silently refactor unrelated modules.
-- Do not create competing type definitions or duplicate helpers for the same domain concept.
+- **Design for CLI Verifiability (Deep Modules):** Keep domain calculations, state transitions, validation schemas, and permission checks in pure functions or service modules callable directly from CLI tests—decoupled from UI click handlers—so 95% of behavior can be verified deterministically in seconds.
+- **Idempotent Scripts & Migrations:** Make database migrations, seed scripts, and verification harnesses safe to run repeatedly without corrupting or duplicating state.
+- Keep changes tightly scoped to the approved task; reuse single canonical types and helpers rather than introducing duplicates.
+
+## Code Comments & Anti-Rationalization Discipline
+- **Cut Narration & Slop Comments:** Write self-explanatory function, variable, and type names instead of comments that restate *what* the next line does (\`// fetch user\`, \`// set loading\`), commented-out dead code, or \`// TODO\` stubs masquerading as finished work.
+- **Fix Root Causes Instead of Rationalizing:** If a block of code feels awkward enough to need an apology or workaround paragraph, refactor the underlying design instead of excusing it in a comment.
+- **Write Load-Bearing \`WHY\` / Invariant Comments (Chesterton's Fence):** Add concise, high-signal comments **wherever types and names alone cannot express why a constraint exists**—security invariants, subtle ordering/race-condition guards, idempotency keys, performance bounds, or external SDK quirks—so future agent turns preserve critical safeguards.
 
 ## Naming & File Structure
 ${bullets(codeStandards.namingConventions)}
@@ -272,9 +277,9 @@ ${uiResponsibilityBlock}
 ## Error Handling & Security
 ${bullets(codeStandards.errorHandlingRules)}
 
-## Testing Discipline (Zero Falsification)
+## Testing Discipline (Test Behavior, Zero Falsification)
 ${bullets(codeStandards.testingRules)}
-- Tests must exercise real domain/application logic and assert meaningful outcomes—never tautologies, stubbed pass-throughs, or skipped checks.
+- **Test Behavior, Not Mocks:** Exercise real domain/service code paths and assert observable outputs, return values, and persisted side effects—avoid hollow tests that mock out the unit under test and only assert mock call counts.
 
 ## Exact Verification Commands
 
@@ -393,23 +398,24 @@ Append newest verified milestones at the top of \`## Current Status\` using conc
 function renderLessonsMd(blueprint: ProjectBlueprint): string {
   return `# ${blueprint.project.name} — Confirmed Engineering Lessons
 
-> **Living Ledger — Starts Empty on Day 0 (Managed by \`/graph\` & \`/review\`)**
+> **Living Ledger — Starts Empty on Day 0 (Managed by \`/graph\`, \`/diagnose\`, \`/review\` & \`/remember rule\`)**
 >
-> Captures reusable, evidence-backed lessons discovered when fixing real defects, failed verification loops, or avoidable user corrections—so **${blueprint.project.name}** never repeats the same mistake twice.
+> Captures reusable, evidence-backed lessons discovered when fixing real defects, failed verification loops, or repeated user corrections—backing the **Compounding Trust Ratchet** so **${blueprint.project.name}** gets mechanically more reliable over time.
 
 ---
 
 ## Rules for Recording Lessons
-1. **Evidence Required:** Only record a lesson after a real bug, failed \`/review\` check, environment gotcha, or repeated user correction—never dump chat transcripts, abandoned ideas, or generic textbook advice here.
-2. **Promote Global Standards When Appropriate:** If a lesson changes permanent architecture or UI tokens, update the owning file (\`context/architecture.md\`, \`context/code-standards.md\`${blueprint.stack.hasUi ? ", `context/ui-rules.md`" : ""}). Keep scoped implementation/check pitfalls here.
-3. **Keep Entries Compact & Revisable:** Prune or update outdated lessons if the underlying code changes.
+1. **Encode in Structure First:** Whenever a mistake can be prevented mechanically (type/schema constraint, lint rule, shared wrapper primitive, or automated test), implement the structural guard **first** and cite it below. Use prose alone only when human judgment is genuinely required.
+2. **Evidence Required:** Record lessons only from real defects, failed \`/review\` checks, environment gotchas, or explicit user corrections—keep speculative advice and chat transcripts out.
+3. **Promote Global Rules to Owning Files:** Update \`context/architecture.md\`, \`context/code-standards.md\`${blueprint.stack.hasUi ? ", or `context/ui-rules.md`" : ""} when a lesson changes permanent standards, and prune entries whose underlying code no longer exists.
 
 ## Entry Format
 
 \`\`\`markdown
 ### [Short Lesson Title]
-- **Rule:** [Concrete check or constraint to apply next time]
-- **Evidence:** [Exact bug, overflow, race condition, or failure that exposed this]
+- **Rule:** [Concrete positive rule or check to enforce]
+- **Evidence:** [Exact bug, regression, or user correction that triggered this]
+- **Structural Guard:** [Type, schema, lint rule, wrapper, or test file enforcing this—or "Judgment-only"]
 - **Applies To:** [Specific files, routes, components, or provider integrations]
 \`\`\`
 
