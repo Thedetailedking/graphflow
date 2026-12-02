@@ -47,10 +47,13 @@ const HOW_IT_WORKS = [
 const INCLUDED_SKILLS = [
   "/graph (runs everything)",
   "/architect (plans first)",
+  "/verify (CLI-fast proof)",
+  "/diagnose (bugs & speed)",
   "/review (checks code)",
-  "/remember (saves progress)",
-  "/imprint (reuses UI)",
+  "/remember (locks in rules)",
+  "/design-system (UI craft)",
   "/ui-refine (polishes screens)",
+  "/imprint (reuses UI)",
 ];
 
 export function HeroLanding({
@@ -77,10 +80,10 @@ export function HeroLanding({
           </h1>
 
           <p className="animate-blur-in delay-150 max-w-xl text-base leading-relaxed text-muted-foreground sm:text-lg">
-            AI coding tools move fast—but without clear project rules, they get
-            confused and break working code. Answer a few simple questions and
-            download a custom project folder that keeps your AI organized from
-            day one to launch.
+            Whether you are building a web app, iOS/Android app, desktop tool,
+            CLI, or backend API—answer a few simple questions and download a
+            custom setup that verifies its own code and gets more reliable every
+            time you work with it.
           </p>
 
           <div className="animate-blur-in delay-225 flex flex-col gap-3 pt-1 sm:flex-row sm:flex-wrap sm:items-center">

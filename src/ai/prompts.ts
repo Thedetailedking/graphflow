@@ -175,8 +175,10 @@ Apply the user's requested change cleanly across ALL dependent sections (includi
 
 For example:
 - If the user asks to switch database/auth from Supabase to InsForge, update stack.presetId, stack.database, stack.auth, stack.packages, architecture, workflowConfig.sharedContentionPaths, and codeStandards consistently, removing all Supabase references.
+- If the user asks to switch platform targets (e.g., Web to Tauri Desktop, Expo Mobile, CLI, or Headless API), update stack.presetId, stack.surface ("web" | "mobile" | "desktop" | "cli" | "api"), stack.hasUi, ui (omit when hasUi=false; populate when hasUi=true), architecture.folderStructure, and codeStandards.verificationCommands consistently.
+- If the user adds or updates UI inspiration URLs or style notes, update ui.inspirationSources and ui.designDirection accordingly so /design-system and context/ui-tokens.md stay synchronized.
 - If the user asks to add a billing integration (e.g., Paystack or Stripe), update stack.additionalServices, stack.packages, architecture.externalIntegrations, architecture.securityInvariants, workflowConfig.domainRiskChecks, and buildPlan.phases consistently.
-- Preserve schemaVersion ("1.0"), builderProfile, agentTargets, compulsory companionSkills (graphify + ponytail), and stack.hasUi / ui consistency unless the tweak explicitly changes them.`;
+- Preserve schemaVersion ("1.0"), builderProfile, agentTargets, compulsory companionSkills (graphify + ponytail), ui.inspirationSources, and stack.hasUi / ui consistency unless the tweak explicitly changes them.`;
 
   const prompt = `Current ProjectBlueprint JSON:
 ${JSON.stringify(params.currentBlueprint, null, 2)}

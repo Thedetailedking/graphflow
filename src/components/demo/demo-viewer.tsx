@@ -24,26 +24,55 @@ const DEMO_SAMPLES: readonly {
   projectName: string;
   tagline: string;
   overview: string;
+  inspirationSources?: readonly string[];
 }[] = [
   {
     presetId: "nextjs-supabase",
-    label: "Web App · Supabase",
+    label: "Web · Supabase",
     projectName: "CareFlow Clinic",
     tagline: "Patient booking, doctor notes, and clinic billing portal",
     overview:
       "Web app for a clinic where receptionists book appointments and doctors record visit notes.",
+    inspirationSources: [
+      "https://linear.app",
+      "Crisp daylight & obsidian contrast, zero native dropdowns, smooth shimmer skeletons",
+    ],
   },
   {
     presetId: "nextjs-insforge",
-    label: "Web App · InsForge",
+    label: "Web · InsForge",
     projectName: "GraceConnect Hub",
     tagline: "Community directory, event RSVPs, and volunteer rotas",
     overview:
       "Community portal built with Next.js and InsForge for members and team leaders.",
   },
   {
+    presetId: "expo-supabase",
+    label: "Mobile · iOS & Android",
+    projectName: "FieldPulse Mobile",
+    tagline: "Offline-friendly iOS & Android field service checklist app",
+    overview:
+      "Mobile app built with Expo and Supabase for technicians to complete job checklists on iOS and Android.",
+  },
+  {
+    presetId: "tauri-desktop",
+    label: "Desktop · Tauri",
+    projectName: "VaultNote Studio",
+    tagline: "Local-first cross-platform desktop workspace for researchers",
+    overview:
+      "Fast Windows, macOS, and Linux desktop app built with Tauri v2, React, and local SQLite.",
+  },
+  {
+    presetId: "node-cli",
+    label: "CLI · TypeScript",
+    projectName: "ShipCheck CLI",
+    tagline: "Pre-deploy environment & migration verifier CLI tool",
+    overview:
+      "Cross-platform developer CLI built with TypeScript that validates configs and outputs JSON or human summaries.",
+  },
+  {
     presetId: "python-fastapi",
-    label: "Backend API · Python",
+    label: "API · Python",
     projectName: "LedgerPulse API",
     tagline: "Headless invoice and webhook automation service",
     overview:
@@ -58,7 +87,7 @@ export function DemoViewer() {
   const { bundle, validation } = useMemo(() => {
     const sample =
       DEMO_SAMPLES.find((s) => s.presetId === presetId) ?? DEMO_SAMPLES[0]!;
-    const bp = createBlueprintFromPreset({
+    const baseBp = createBlueprintFromPreset({
       projectName: sample.projectName,
       tagline: sample.tagline,
       overview: sample.overview,
@@ -66,6 +95,16 @@ export function DemoViewer() {
       builderProfile: "first-time",
       agentTargets: ["t3-code", "codex"],
     });
+    const bp =
+      baseBp.stack.hasUi && baseBp.ui && sample.inspirationSources
+        ? {
+            ...baseBp,
+            ui: {
+              ...baseBp.ui,
+              inspirationSources: [...sample.inspirationSources],
+            },
+          }
+        : baseBp;
     const rendered = renderProjectBundle(bp);
     const report = validateGeneratedBundle(rendered);
     return { bundle: rendered, validation: report };
