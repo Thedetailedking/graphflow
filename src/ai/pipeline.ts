@@ -22,7 +22,10 @@ import {
   buildQuickTweakPrompt,
   type ClarificationAnswer,
 } from "./prompts";
-import { createByokModel, type ByokCredentials } from "./providers";
+import {
+  runWithAutoModelFallback,
+  type ByokCredentials,
+} from "./providers";
 
 export interface GeneratedWorkflowResult {
   blueprint: ProjectBlueprint;
@@ -125,6 +128,21 @@ export function normalizeBlueprint(
   return projectBlueprintSchema.parse(normalized);
 }
 
+async function executeWithModel<T>(
+  params: { credentials?: ByokCredentials; modelOverride?: LanguageModelV1 },
+  executor: (model: LanguageModelV1) => Promise<T>,
+): Promise<T> {
+  if (params.modelOverride) {
+    return executor(params.modelOverride);
+  }
+  if (!params.credentials) {
+    throw new Error("Either credentials or modelOverride is required.");
+  }
+  return runWithAutoModelFallback(params.credentials, (model) =>
+    executor(model),
+  );
+}
+
 export async function analyzeSpecification(params: {
   credentials?: ByokCredentials;
   modelOverride?: LanguageModelV1;
@@ -135,15 +153,6 @@ export async function analyzeSpecification(params: {
   previousAnswers?: readonly ClarificationAnswer[];
   inspirationSources?: readonly string[];
 }): Promise<ClarificationRound> {
-  const model =
-    params.modelOverride ??
-    createByokModel(
-      params.credentials ??
-        (() => {
-          throw new Error("Either credentials or modelOverride is required.");
-        })(),
-    );
-
   const { system, prompt } = buildAnalyzeSpecPrompt({
     specText: params.specText,
     builderProfile: params.builderProfile,
@@ -153,13 +162,15 @@ export async function analyzeSpecification(params: {
     inspirationSources: params.inspirationSources,
   });
 
-  const { object } = await generateObject({
-    model,
-    schema: clarificationRoundSchema,
-    system,
-    prompt,
-    temperature: 0.2,
-  });
+  const { object } = await executeWithModel(params, (model) =>
+    generateObject({
+      model,
+      schema: clarificationRoundSchema,
+      system,
+      prompt,
+      temperature: 0.2,
+    }),
+  );
 
   return clarificationRoundSchema.parse({
     ...object,
@@ -176,15 +187,6 @@ export async function generateProjectBlueprint(params: {
   clarificationAnswers: readonly ClarificationAnswer[];
   inspirationSources?: readonly string[];
 }): Promise<GeneratedWorkflowResult> {
-  const model =
-    params.modelOverride ??
-    createByokModel(
-      params.credentials ??
-        (() => {
-          throw new Error("Either credentials or modelOverride is required.");
-        })(),
-    );
-
   const parsedInspiration = parseInspirationSources(params.inspirationSources);
 
   const { system, prompt } = buildGenerateBlueprintPrompt({
@@ -195,13 +197,15 @@ export async function generateProjectBlueprint(params: {
     inspirationSources: parsedInspiration,
   });
 
-  const { object } = await generateObject({
-    model,
-    schema: projectBlueprintSchema,
-    system,
-    prompt,
-    temperature: 0.2,
-  });
+  const { object } = await executeWithModel(params, (model) =>
+    generateObject({
+      model,
+      schema: projectBlueprintSchema,
+      system,
+      prompt,
+      temperature: 0.2,
+    }),
+  );
 
   const blueprint = normalizeBlueprint(object, {
     builderProfile: params.builderProfile,
@@ -220,27 +224,20 @@ export async function tweakProjectBlueprint(params: {
   currentBlueprint: ProjectBlueprint;
   tweakRequest: string;
 }): Promise<GeneratedWorkflowResult> {
-  const model =
-    params.modelOverride ??
-    createByokModel(
-      params.credentials ??
-        (() => {
-          throw new Error("Either credentials or modelOverride is required.");
-        })(),
-    );
-
   const { system, prompt } = buildQuickTweakPrompt({
     currentBlueprint: params.currentBlueprint,
     tweakRequest: params.tweakRequest,
   });
 
-  const { object } = await generateObject({
-    model,
-    schema: projectBlueprintSchema,
-    system,
-    prompt,
-    temperature: 0.2,
-  });
+  const { object } = await executeWithModel(params, (model) =>
+    generateObject({
+      model,
+      schema: projectBlueprintSchema,
+      system,
+      prompt,
+      temperature: 0.2,
+    }),
+  );
 
   const blueprint = normalizeBlueprint(object);
   const bundle = renderProjectBundle(blueprint);

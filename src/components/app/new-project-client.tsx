@@ -882,7 +882,7 @@ export function NewProjectClient({
                         type="text"
                         value={modelOverride}
                         onChange={(e) => setModelOverride(e.target.value)}
-                        placeholder={`Custom model (default: ${providerMeta.defaultModel})`}
+                        placeholder="Auto-selected for your key (optional override)"
                         className="h-10 w-full rounded-lg border border-input bg-background px-3 font-mono text-base text-foreground placeholder:text-muted-foreground/60 focus:border-primary focus:outline-none focus:ring-2 focus:ring-ring sm:text-xs"
                       />
                     )}

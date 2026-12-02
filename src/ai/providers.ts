@@ -23,30 +23,53 @@ export const AI_PROVIDERS: Record<AiProviderId, AiProviderConfig> = {
     id: "google",
     name: "Google Gemini",
     featuredForBeginners: true,
-    defaultModel: "gemini-2.5-flash",
+    defaultModel: "gemini-3.5-flash-lite",
     keyPrefixHint: "AIza...",
     docsUrl: "https://aistudio.google.com/apikey",
     summary:
-      "Free API key via Google AI Studio (no credit card required). Fast and generous free tier.",
+      "Free API key via Google AI Studio (no credit card required). Automatically picks the best active Gemini model for your key.",
   },
   openai: {
     id: "openai",
     name: "OpenAI",
     featuredForBeginners: false,
-    defaultModel: "gpt-4o-mini",
+    defaultModel: "gpt-4.1-mini",
     keyPrefixHint: "sk-...",
     docsUrl: "https://platform.openai.com/api-keys",
-    summary: "Fast structured generation using GPT-4o mini or your chosen OpenAI model.",
+    summary:
+      "Automatically selects the best available GPT model for your OpenAI key.",
   },
   anthropic: {
     id: "anthropic",
     name: "Anthropic Claude",
     featuredForBeginners: false,
-    defaultModel: "claude-sonnet-4-20250514",
+    defaultModel: "claude-sonnet-4-5",
     keyPrefixHint: "sk-ant-...",
     docsUrl: "https://console.anthropic.com/settings/keys",
-    summary: "High-precision architectural synthesis using Claude.",
+    summary:
+      "Automatically selects the best available Claude model for your Anthropic key.",
   },
+};
+
+export const FALLBACK_MODELS_BY_PROVIDER: Record<
+  AiProviderId,
+  readonly string[]
+> = {
+  google: [
+    "gemini-3.5-flash-lite",
+    "gemini-3.8-flash",
+    "gemini-3-flash-preview",
+    "gemini-2.5-flash",
+    "gemini-2.5-flash-lite",
+    "gemini-2.0-flash",
+  ],
+  openai: ["gpt-4.1-mini", "gpt-4o-mini", "gpt-4.1", "gpt-4o"],
+  anthropic: [
+    "claude-sonnet-4-5",
+    "claude-sonnet-4-20250514",
+    "claude-3-7-sonnet-latest",
+    "claude-3-5-haiku-latest",
+  ],
 };
 
 export const AI_PROVIDER_LIST: readonly AiProviderConfig[] =
@@ -86,6 +109,233 @@ export function createByokModel(credentials: ByokCredentials): LanguageModelV1 {
       return anthropic(resolvedModel);
     }
   }
+}
+
+function parseVersionScore(id: string): number {
+  const match = id.match(/(\d+)(?:\.(\d+))?/);
+  if (!match) return 0;
+  const major = Number(match[1] ?? 0);
+  const minor = Number(match[2] ?? 0);
+  return major * 10 + minor;
+}
+
+/**
+ * Filters and ranks live model IDs returned by a provider's `/models` API so
+ * structured-output JSON calls automatically choose the newest fast, active
+ * model enabled for the user's API key.
+ */
+export function rankDiscoveredModels(
+  provider: AiProviderId,
+  rawIds: readonly string[],
+): string[] {
+  const normalized = rawIds
+    .map((id) => id.replace(/^models\//, "").trim())
+    .filter(Boolean);
+
+  const unique = Array.from(new Set(normalized));
+
+  if (provider === "google") {
+    const excluded =
+      /embedding|imagen|veo|tts|audio|live|aqa|bison|robotics|computer-use|image-generation|image-preview|dialog|learnlm|gemma|nano/i;
+    return unique
+      .filter((id) => id.startsWith("gemini-") && !excluded.test(id))
+      .sort((a, b) => {
+        const score = (m: string) => {
+          let s = parseVersionScore(m) * 10;
+          if (m.includes("flash")) s += 100;
+          else if (m.includes("pro")) s += 50;
+          if (!/preview|exp/i.test(m)) s += 20;
+          else if (/preview/i.test(m)) s += 10;
+          if (m.includes("lite")) s += 5;
+          return s;
+        };
+        return score(b) - score(a);
+      });
+  }
+
+  if (provider === "openai") {
+    const excluded =
+      /audio|realtime|image|tts|whisper|transcribe|search|embedding|moderation|instruct/i;
+    return unique
+      .filter(
+        (id) => /^(gpt-5|gpt-4\.1|gpt-4o|o4-mini|o3-mini)/i.test(id) && !excluded.test(id),
+      )
+      .sort((a, b) => {
+        const score = (m: string) => {
+          let s = parseVersionScore(m) * 10;
+          if (m.includes("mini")) s += 80;
+          if (!/-\d{4}-\d{2}-\d{2}$/.test(m)) s += 15;
+          return s;
+        };
+        return score(b) - score(a);
+      });
+  }
+
+  // anthropic
+  return unique
+    .filter((id) => id.startsWith("claude-"))
+    .sort((a, b) => {
+      const score = (m: string) => {
+        let s = parseVersionScore(m) * 10;
+        if (m.includes("sonnet")) s += 100;
+        else if (m.includes("haiku")) s += 70;
+        else if (m.includes("opus")) s += 40;
+        if (m.includes("latest")) s += 10;
+        return s;
+      };
+      return score(b) - score(a);
+    });
+}
+
+/**
+ * Queries the provider's lightweight `/models` endpoint (0 tokens, 4s timeout)
+ * to discover which models are currently active for this exact API key.
+ * Returns [] silently on network failure so curated fallbacks still work.
+ */
+export async function discoverProviderModels(
+  provider: AiProviderId,
+  apiKey: string,
+): Promise<string[]> {
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), 4000);
+
+  try {
+    if (provider === "google") {
+      const res = await fetch(
+        `https://generativelanguage.googleapis.com/v1beta/models?key=${encodeURIComponent(apiKey)}`,
+        { signal: controller.signal, cache: "no-store" },
+      );
+      if (!res.ok) return [];
+      const data = (await res.json()) as {
+        models?: {
+          name?: string;
+          supportedGenerationMethods?: string[];
+        }[];
+      };
+      const eligible = (data.models ?? [])
+        .filter(
+          (m) =>
+            m.name &&
+            Array.isArray(m.supportedGenerationMethods) &&
+            m.supportedGenerationMethods.includes("generateContent"),
+        )
+        .map((m) => m.name!);
+      return rankDiscoveredModels("google", eligible);
+    }
+
+    if (provider === "openai") {
+      const res = await fetch("https://api.openai.com/v1/models", {
+        headers: { Authorization: `Bearer ${apiKey}` },
+        signal: controller.signal,
+        cache: "no-store",
+      });
+      if (!res.ok) return [];
+      const data = (await res.json()) as { data?: { id?: string }[] };
+      return rankDiscoveredModels(
+        "openai",
+        (data.data ?? []).map((m) => m.id ?? ""),
+      );
+    }
+
+    const res = await fetch("https://api.anthropic.com/v1/models", {
+      headers: {
+        "x-api-key": apiKey,
+        "anthropic-version": "2023-06-01",
+      },
+      signal: controller.signal,
+      cache: "no-store",
+    });
+    if (!res.ok) return [];
+    const data = (await res.json()) as { data?: { id?: string }[] };
+    return rankDiscoveredModels(
+      "anthropic",
+      (data.data ?? []).map((m) => m.id ?? ""),
+    );
+  } catch {
+    return [];
+  } finally {
+    clearTimeout(timeout);
+  }
+}
+
+/**
+ * Returns true when an error means the requested model ID is retired,
+ * unavailable to new users, or unsupported — safe to retry with the next
+ * active model for the same key.
+ */
+export function isModelAvailabilityError(error: unknown): boolean {
+  const message =
+    error instanceof Error ? error.message.toLowerCase() : String(error).toLowerCase();
+
+  // Never treat invalid API keys or rate limits as model-availability errors
+  if (
+    message.includes("401") ||
+    message.includes("api key") ||
+    message.includes("invalid_api_key") ||
+    message.includes("unauthorized") ||
+    message.includes("429") ||
+    message.includes("quota") ||
+    message.includes("resource_exhausted")
+  ) {
+    return false;
+  }
+
+  return (
+    message.includes("no longer available") ||
+    message.includes("not found") ||
+    message.includes("model_not_found") ||
+    message.includes("does not exist") ||
+    message.includes("is not supported") ||
+    message.includes("deprecated") ||
+    message.includes("not available to new users")
+  );
+}
+
+/**
+ * Executes an AI SDK call with automatic live model discovery & fallback.
+ * If the user's preferred/default model is retired or unavailable for their
+ * key, seamlessly retries with the next active model discovered for that key.
+ */
+export async function runWithAutoModelFallback<T>(
+  credentials: ByokCredentials,
+  executor: (model: LanguageModelV1, modelId: string) => Promise<T>,
+): Promise<T> {
+  const parsed = byokCredentialsSchema.parse(credentials);
+  const discovered = await discoverProviderModels(
+    parsed.provider,
+    parsed.apiKey,
+  );
+
+  const orderedCandidates = Array.from(
+    new Set(
+      [
+        ...(parsed.model ? [parsed.model] : []),
+        ...discovered,
+        ...FALLBACK_MODELS_BY_PROVIDER[parsed.provider],
+      ].filter(Boolean),
+    ),
+  ).slice(0, 5);
+
+  let lastError: unknown;
+
+  for (let i = 0; i < orderedCandidates.length; i += 1) {
+    const candidateId = orderedCandidates[i]!;
+    const model = createByokModel({
+      ...parsed,
+      model: candidateId,
+    });
+
+    try {
+      return await executor(model, candidateId);
+    } catch (error) {
+      lastError = error;
+      if (!isModelAvailabilityError(error) || i === orderedCandidates.length - 1) {
+        throw error;
+      }
+    }
+  }
+
+  throw lastError ?? new Error("No active model was available for this API key.");
 }
 
 /**

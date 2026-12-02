@@ -5,7 +5,9 @@ import { describe, expect, it } from "vitest";
 import {
   analyzeSpecification,
   generateProjectBlueprint,
+  isModelAvailabilityError,
   parseInspirationSources,
+  rankDiscoveredModels,
   sanitizeAiError,
   tweakProjectBlueprint,
 } from "@/ai";
@@ -352,6 +354,43 @@ describe("Phase 3 — Stateless BYOK AI Pipeline", () => {
 
     expect(collectSchemaViolations(clarifyJsonSchema)).toEqual([]);
     expect(collectSchemaViolations(blueprintJsonSchema)).toEqual([]);
+  });
+
+  it("ranks live-discovered models per provider and detects retired-model availability errors", () => {
+    const rankedGoogle = rankDiscoveredModels("google", [
+      "models/text-embedding-004",
+      "models/imagen-3.0-generate-002",
+      "models/gemini-2.5-flash",
+      "models/gemini-3.5-flash-lite",
+      "models/gemini-3.8-flash",
+      "models/gemini-3.5-pro",
+    ]);
+    expect(rankedGoogle[0]).toBe("gemini-3.8-flash");
+    expect(rankedGoogle).not.toContain("text-embedding-004");
+    expect(rankedGoogle).not.toContain("imagen-3.0-generate-002");
+
+    const rankedOpenAi = rankDiscoveredModels("openai", [
+      "gpt-4o-audio-preview",
+      "gpt-4o-mini",
+      "gpt-4.1-mini",
+      "gpt-4.1",
+    ]);
+    expect(rankedOpenAi[0]).toBe("gpt-4.1-mini");
+    expect(rankedOpenAi).not.toContain("gpt-4o-audio-preview");
+
+    expect(
+      isModelAvailabilityError(
+        new Error(
+          "This model models/gemini-2.5-flash is no longer available to new users.",
+        ),
+      ),
+    ).toBe(true);
+    expect(
+      isModelAvailabilityError(new Error("401 Invalid API key")),
+    ).toBe(false);
+    expect(
+      isModelAvailabilityError(new Error("429 RESOURCE_EXHAUSTED quota")),
+    ).toBe(false);
   });
 
   it("sanitizes provider errors and redacts raw API keys", () => {
