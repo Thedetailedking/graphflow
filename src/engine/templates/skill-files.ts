@@ -466,9 +466,10 @@ function buildReviewSkill(blueprint: ProjectBlueprint): SkillSpec {
   const cmds = blueprint.codeStandards.verificationCommands;
   const uiCheckBlock = blueprint.stack.hasUi
     ? `
-## 4. UI Craft, Zero-Native-Controls & State Completeness Audit
+## 4. UI Craft, Zero-Native-Controls & Anti-Slop Audit
 Audit modified UI files against \`context/ui-tokens.md\`, \`context/ui-rules.md\`, and \`context/ui-registry.md\`:
 - **Zero Native Browser Controls:** Flag raw \`<select>\`/\`<option>\`, native checkboxes/radios, browser \`type="search"\` cancel icons, or \`window.alert()\`/\`confirm()\` as defects—require custom themed components.
+- **Anti-Slop & Interaction Physics:** Flag hue-gradient surfaces, gradient text, glowing cards, raw emojis as UI icons, \`transition-all\`, \`scale(0)\` entrances, or \`ease-in\` dropdowns as defects.
 - **Persistent-Shell Skeletons & Contrast:** Confirm route loading states keep mounted top/bottom navigation solid while rendering layout-accurate shimmer skeletons, and verify contrast in both dark and light modes.
 - **States & Ergonomics:** Verify \`loading\`, \`empty\`, \`populated\` (long text on narrow mobile widths), \`validation/error\`, and \`>= 44px\` touch targets.
 `
@@ -613,10 +614,11 @@ If invoked as bare \`/remember\` without arguments, ask whether to **save**, **r
 ---
 
 ## 3. Permanent Rule Lock (\`/remember rule\`)
-Use whenever the user states a standing preference, repeats an instruction, or says *"lock this in"*:
-1. **Encode in Structure First:** Add or update the type/schema constraint, lint rule, shared UI/service helper, or structural test that enforces the rule mechanically.
-2. **Pin in Owning Context:** Update ${owningTargets} and append a compact \`Rule / Evidence / Structural Guard / Applies To\` entry in \`context/lessons.md\`.
-3. Confirm in one line: *\`Locked in permanently: [structural guard + context file path].\`*
+Use whenever the user states a standing preference, corrects a UI/code taste detail, repeats an instruction, or says *"lock this in"*:
+1. **Generalize to the Right Class + Record Exact \`Why\`:** Write the rule at the **component or module class level** (broad enough to protect the next component, narrow enough not to break unrelated elements—e.g., *"Raised surfaces use subtle shadow, not heavy borders"*), recording the user's exact **Why** (never inventing one silently).
+2. **Encode in Structure First:** Add or update the type/schema constraint, lint rule, shared UI/service helper, or structural test that enforces the rule mechanically.
+3. **Pin in Owning Context:** Update ${owningTargets} and append a compact \`Rule / Evidence / Structural Guard / Applies To\` entry in \`context/lessons.md\`.
+4. Confirm in one line: *\`Locked in permanently: [structural guard + context file path].\`*
 `;
 
   return {
@@ -636,50 +638,60 @@ function buildDesignSystemSkill(blueprint: ProjectBlueprint): SkillSpec {
 
   const content = `---
 name: design-system
-description: Extract deep 8-layer UI/UX craft from 1–2 inspiration URLs or user brand specs for ${blueprint.project.name} (${surface}). Codifies dual-theme contrast, custom non-native controls, skeleton choreography, and fluid motion into context/ui-tokens.md and context/ui-rules.md.
+description: Establish product-derived UI direction and extract deep 8-layer UI/UX craft from 1–2 inspiration URLs or brand specs for ${blueprint.project.name} (${surface}). Codifies anti-AI-slop rules, dual-theme contrast, custom controls, skeleton choreography, interaction physics, and mobile-native polish into context/ui-tokens.md and context/ui-rules.md.
 ---
 
-# /design-system — Deep Reference Inspiration & UI Craft Extractor
+# /design-system — Product Direction & Deep 8-Layer UI Craft Extractor
 
 Use when the user shares 1–2 website/app URLs they love, brings an existing design system, or asks to establish/upgrade the visual and interaction language of **${blueprint.project.name}**.${inspirationNote}
-> **Why This Skill Exists:** Non-designers share reference links expecting the *complete feel*—how menus open, how pages load, how contrast pops, how mobile feels—not just two copied hex colors left on top of stiff browser defaults.
+> **Why This Skill Exists:** Non-designers share reference links expecting the *complete feel*—quiet chrome, deliberate spacing, crisp contrast, native-feeling motion, and real product character—not two copied hex colors pasted over AI-slop defaults.
 
 ---
 
-## 1. Inspect Reference Sources Deeply (Beyond Colors)
-Inspect the provided URLs, screenshots, or design tokens and analyze **all 8 UI/UX Craft Layers**:
+## 0. Write the 5-Line Product Direction First (Before Tokens)
+Derive five concrete lines from **${blueprint.project.name}** itself (ban empty filler words like *"clean, modern, sleek, minimal, premium"*):
+1. **Product:** What it does and for whom in one plain sentence.
+2. **Character:** 2–3 concrete adjectives (e.g., *calm, exact, warm* or *fast, editorial, tactile*).
+3. **World / Material:** The real-world material palette it belongs to (sets neutral surface tint + accent).
+4. **Rich Moments (1–2 max):** Where visual craft lives (e.g., a live data chart, rendered product object, or focused preview) while surrounding chrome stays quiet.
+5. **Signature Detail (1 max):** One recognizable detail unique to this product (e.g., crisp keycaps, live status hairline, custom tabular receipt).
+
+---
+
+## 1. Inspect Reference Sources Deeply (All 8 UI/UX Craft Layers)
+Analyze the provided URLs, screenshots, or brand tokens across **all 8 UI/UX Craft Layers**:
 
 1. **Dual-Theme Surface & Contrast Architecture:**
-   - Stepped background canvas vs. elevated card vs. floating popover surfaces, crisp border/input alpha ratios, and WCAG-readable secondary copy in **both** dark mode and high-contrast light mode.
+   - Stepped neutral canvas vs. elevated card vs. floating popover surfaces, quiet hairline borders (6–10% opacity), WCAG AA+ secondary copy in **both** dark mode and high-contrast light mode, and zero hue gradients/glows/blobs on chrome.
 2. **Custom Controls (Zero Browser/OS Default Widgets):**
    - Custom select/dropdown popovers (or mobile bottom sheets), custom checkboxes/switches, custom search inputs with clear buttons, custom dialogs, and slim themed scrollbars—eliminating every raw \`<select>\`, \`<option>\`, and default OS widget.
 3. **Loading Choreography & Perceived Speed:**
-   - Persistent navigation shell (keep mounted top/bottom bars solid during navigation!), layout-matched shimmer skeletons mirroring exact card/list/editor shapes, top route-transition progress bar, and \`<16ms\` active press feedback.
-4. **Motion & Fluidity Grammar:**
-   - Entrance/exit easing curves (e.g., \`cubic-bezier(0.22, 1, 0.36, 1)\`), subtle press scale (\`active:scale-[0.98]\`), restrained durations (\`150ms–280ms\`), and \`prefers-reduced-motion\` compliance.
-5. **Platform-True Ergonomics (${surface.toUpperCase()}):**
-   - Mobile: fixed bottom navigation bar + thumb-friendly sheets, \`>= 44px\` touch targets, \`>= 16px\` inputs (no iOS zoom). Desktop/Web: keyboard navigation (\`Escape\`, arrows, focus rings) and clean split-pane proportions.
-6. **Typography & Whitespace Rhythm:**
-   - Display vs. section vs. operational body vs. monospace hierarchy, tabular numerals for counts/metrics, and whitespace grouping before nested borders.
+   - Persistent navigation shell (keep mounted top/bottom bars solid during route transitions), layout-matched shimmer skeletons mirroring exact card/list/editor geometry, and \`<16ms\` press feedback.
+4. **Interaction & Motion Physics:**
+   - Never animate 100x/day keyboard actions; keep UI transitions **\`<300ms\`** using strong custom **\`ease-out\`** (\`cubic-bezier(0.23, 1, 0.32, 1)\`), **never \`ease-in\`**, **never \`scale(0)\`** (start from \`scale(0.95) + opacity: 0\`), origin-aware popovers (\`transform-origin\` at trigger; modals centered), \`:active { transform: scale(0.97) }\`, named transition properties (never \`transition-all\`), and \`prefers-reduced-motion\` compliance.
+5. **Platform-True Ergonomics & Native Mobile Floor (${surface.toUpperCase()}):**
+   - Mobile/Web: \`@media (hover: hover) and (pointer: fine)\` (no stuck touch hover), \`-webkit-tap-highlight-color: transparent\`, \`100dvh\` app shells / \`100svh\` heroes, \`overscroll-behavior: none\` on root + \`contain\` on sheets, \`viewport-fit=cover\` + \`env(safe-area-inset-*)\`, \`touch-action: manipulation\`, \`user-select: none\` on controls only, fixed bottom nav/sheets, \`>= 44px\` targets, \`>= 16px\` mobile inputs. Desktop: keyboard-first navigation (\`Escape\`, arrows, focus rings) and balanced split-pane proportions.
+6. **4px Rhythm, Nested Radii & Typography:**
+   - Strict 4px spacing grid, nested radius math (\`innerRadius = outerRadius - padding\`, min \`4px\`), sentence-case labels (no wide-tracked ALL-CAPS everywhere), \`tabular-nums\`, one consistent line-icon set (zero raw emojis as icons), and no exclamation marks or \`"Welcome back! 👋"\` fluff.
 7. **Complete Interactive States:**
    - Explicit visual treatment for \`loading\`, \`empty\`, \`populated\` (long-string truncation), \`validation/error\`, and \`disabled\`.
-8. **Originality & Brand Integrity Guard:**
-   - Translate structural craft, spacing ratios, contrast logic, and motion feel into **${blueprint.project.name}**—never copy proprietary logos, brand names, illustrations, or marketing text from reference sites.
+8. **Originality & Template Check:**
+   - Translate craft, spacing ratios, contrast logic, and motion physics into **${blueprint.project.name}**—never copy proprietary logos, brand names, illustrations, or copy. Run the **Template Check:** *"If you swapped the product name for another product, would this screen still fit?"* If yes, sharpen the direction and signature detail.
 
 ## 2. Present Brief Synthesis & Codify Into Project Context
-1. Present a concise summary of the extracted tokens, control primitives, skeleton strategy, and motion rules for user confirmation (or apply directly when invoked with explicit user instructions).
+1. Present the 5-Line Product Direction + extracted tokens, control primitives, skeleton strategy, and motion rules for user confirmation (or apply directly when invoked with explicit user instructions).
 2. Update \`context/ui-tokens.md\` and \`context/ui-rules.md\` so every future \`/architect\`, \`/graph\`, and \`/review\` run enforces all 8 layers automatically.
 3. Build or align the foundational shared primitives (e.g., \`Button\`, \`Card\`, \`CustomSelect\`, \`Skeleton\`, \`ThemeToggle\`) and register proven patterns in \`context/ui-registry.md\` via \`/imprint\` once reviewed and approved.
 
 ## Completion Criterion
-Done when \`context/ui-tokens.md\` and \`context/ui-rules.md\` encode all 8 craft layers with zero placeholder values, zero native browser dropdown/checkbox leftovers remain in shared UI primitives, and \`graphify update .\` + stack CLI checks pass.
+Done when \`context/ui-tokens.md\` and \`context/ui-rules.md\` encode the 5-Line Product Direction and all 8 craft layers with zero placeholder values, zero native browser dropdown/checkbox leftovers remain in shared UI primitives, and \`graphify update .\` + stack CLI checks pass.
 `;
 
   return {
     id: "design-system",
     content,
     description:
-      "Extracts all 8 UI/UX craft layers (contrast, custom controls, skeletons, motion, ergonomics) from reference URLs into ui-tokens.md & ui-rules.md.",
+      "Writes 5-Line Product Direction and extracts all 8 UI/UX craft layers (anti-slop, contrast, custom controls, motion physics, native mobile floor) into ui-tokens.md & ui-rules.md.",
   };
 }
 
@@ -724,10 +736,10 @@ Maintain \`context/ui-registry.md\` from **proven production code** in **${bluep
 function buildUiRefineSkill(blueprint: ProjectBlueprint): SkillSpec {
   const content = `---
 name: ui-refine
-description: Post-functional 5-pass UI refinement workflow for ${blueprint.project.name} (Information Architecture -> Screen Composition -> Responsive Ergonomics -> Dual-Theme Tokens & Custom Controls -> States & Motion).
+description: Post-functional 5-pass UI refinement & anti-slop polish workflow for ${blueprint.project.name} (Information Architecture -> Screen Composition -> Mobile-Native Ergonomics -> Dual-Theme Tokens, Quiet Chrome & Custom Controls -> States & Motion Physics).
 ---
 
-# /ui-refine — Post-Functional UI Refinement for ${blueprint.project.name}
+# /ui-refine — Post-Functional UI Refinement & Anti-Slop Polish for ${blueprint.project.name}
 
 Run **after** a feature is functionally complete and verified:
 \`/graph (functional work complete) → /ui-refine → refinement plan → user approval → implementation → /review → /imprint\`
@@ -736,18 +748,18 @@ Run **after** a feature is functionally complete and verified:
 
 ## 1. Scope & Product Boundary Protection
 Read \`AGENTS.md\`, the feature's blueprint in \`context/blueprints/\`, \`context/ui-tokens.md\`, \`context/ui-rules.md\`, \`context/ui-registry.md\`, and \`context/lessons.md\`.
-- **In Scope:** Hierarchy, decluttering, custom non-native controls, persistent-shell skeletons, dual-theme contrast, fluid motion, and mobile bottom-bar/sheet ergonomics.
+- **In Scope:** Hierarchy, decluttering, removing AI-slop tells (gradients/glows/emojis/random spacing), custom non-native controls, persistent-shell skeletons, dual-theme contrast, interaction physics, and mobile-native CSS polish.
 - **Requires \`/architect\`:** New product features, permission/auth rule changes, domain state-machine changes, or database schema edits.
 
 ## 2. Execute the 5 Refinement Passes in Order (Structure Before Polish)
-1. **Pass 1 — Information Architecture:** Group related controls, keep one primary CTA per screen, and move secondary/1-time options behind progressive disclosure.
-2. **Pass 2 — Screen Composition:** Establish instant reading order (*Where am I? What matters? What next?*) and cut redundant breadcrumbs, badges, or nested card borders.
-3. **Pass 3 — Platform-True Responsive Composition:** Use fixed bottom navigation / bottom sheets on mobile (\`>= 44px\` targets, \`>= 16px\` inputs) rather than shrinking desktop columns.
-4. **Pass 4 — Dual-Theme Tokens & Custom Controls:** Enforce high-contrast light + dark tokens from \`context/ui-tokens.md\`, reuse \`context/ui-registry.md\`, and replace any leftover native \`<select>\` or checkbox widgets.
-5. **Pass 5 — Complete States & Fluid Motion:** Verify persistent-shell shimmer skeletons (\`loading\`), \`empty\`, \`populated\` (long-string truncation), \`validation/error\`, \`<16ms\` press states, and \`prefers-reduced-motion\`.
+1. **Pass 1 — Information Architecture & Copy:** Group related controls, keep one primary CTA per screen, cut greeting fluff (\`"Welcome back! 👋"\`), exclamation marks, and \`"New ✨"\` hype badges, and move secondary options behind progressive disclosure.
+2. **Pass 2 — Screen Composition & 4px Rhythm:** Establish instant reading order (*Where am I? What matters? What next?*), enforce a 4px spacing scale + nested radius math (\`innerRadius = outerRadius - padding\`), and cut redundant breadcrumbs or nested card borders.
+3. **Pass 3 — Mobile-Native & Desktop Ergonomics:** Apply the Native Mobile CSS Floor (\`@media (hover: hover) and (pointer: fine)\`, \`-webkit-tap-highlight-color: transparent\`, \`100dvh\`/\`100svh\`, \`overscroll-behavior\`, \`env(safe-area-inset-*)\`, \`touch-action: manipulation\`, fixed bottom nav/sheets, \`>= 44px\` targets, \`>= 16px\` inputs).
+4. **Pass 4 — Quiet Chrome, Dual-Theme Tokens & Custom Controls:** Strip hue gradients on surfaces, gradient text, glowing borders, and emoji-as-icons; enforce high-contrast light + dark tokens from \`context/ui-tokens.md\`, sentence-case labels, \`tabular-nums\`, and custom non-native controls.
+5. **Pass 5 — Complete States, Motion Physics & Template Check:** Verify persistent-shell shimmer skeletons (\`loading\`), \`empty\`, \`populated\`, \`validation/error\`; enforce \`<300ms\` custom \`ease-out\` (never \`ease-in\`), \`scale(0.95)\` entrances (never \`scale(0)\`), origin-aware popovers, \`:active scale(0.97)\`, no \`transition-all\`, \`prefers-reduced-motion\`, and the **Template Check** (*would this screen still fit an unrelated product?*).
 
-## 3. Approval Gate & Completion Criterion
-Present a concise **\`# UI Refinement — [Scope]\`** plan (UX Gaps Found, Desktop & Mobile Changes, Patterns Reused) and **pause for explicit user approval** before editing code. Done when approved edits pass \`/review\` and \`graphify update .\`.
+## 3. Approval Gate (\`Before / After / Why\` Table) & Completion Criterion
+Present a concise **\`# UI Refinement — [Scope]\`** plan including a **\`| Before | After | Why |\`** markdown table of concrete changes and **pause for explicit user approval** before editing code. Done when approved edits pass \`/review\` and \`graphify update .\`.
 `;
 
   return {

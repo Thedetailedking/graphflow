@@ -529,6 +529,43 @@ export function validateGeneratedBundle(
     }
   }
 
+  const uiRules = fileMap.get("context/ui-rules.md");
+  if (
+    bundle.blueprint.stack.hasUi &&
+    uiRules &&
+    (!uiRules.content.includes("ease-out") ||
+      !uiRules.content.includes("scale(0.95)") ||
+      !uiRules.content.includes("4px"))
+  ) {
+    ledgersAndSkillsValid = false;
+    issues.push({
+      code: "MISSING_UI_CRAFT_RULES",
+      severity: "error",
+      filePath: "context/ui-rules.md",
+      message:
+        "context/ui-rules.md must enforce 4px grid, ease-out interaction physics, and scale(0.95) entrance rules.",
+    });
+  }
+
+  const designSystemSkill = fileMap.get(
+    ".agents/skills/design-system/SKILL.md",
+  );
+  if (
+    bundle.blueprint.stack.hasUi &&
+    designSystemSkill &&
+    (!designSystemSkill.content.includes("5-Line Product Direction") ||
+      !designSystemSkill.content.includes("Template Check"))
+  ) {
+    ledgersAndSkillsValid = false;
+    issues.push({
+      code: "MISSING_DESIGN_SYSTEM_DIRECTION",
+      severity: "error",
+      filePath: ".agents/skills/design-system/SKILL.md",
+      message:
+        "/design-system skill must include the 5-Line Product Direction and Template Check.",
+    });
+  }
+
   if (ledgersAndSkillsValid) {
     passedChecks.push(
       "Day-0 living ledgers, Compounding Trust Ratchet, CLI-first /verify, /diagnose, /review & Graphify/Ponytail verified",

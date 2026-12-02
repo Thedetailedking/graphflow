@@ -4,11 +4,10 @@ import Link from "next/link";
 import {
   ArrowRight,
   CheckCircle2,
-  FolderTree,
   Layers,
   ShieldCheck,
-  Terminal,
 } from "lucide-react";
+import { HeroSimulation } from "./hero-simulation";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
@@ -44,18 +43,6 @@ const HOW_IT_WORKS = [
   },
 ];
 
-const INCLUDED_SKILLS = [
-  "/graph (runs everything)",
-  "/architect (plans first)",
-  "/verify (CLI-fast proof)",
-  "/diagnose (bugs & speed)",
-  "/review (checks code)",
-  "/remember (locks in rules)",
-  "/design-system (UI craft)",
-  "/ui-refine (polishes screens)",
-  "/imprint (reuses UI)",
-];
-
 export function HeroLanding({
   onStart,
   onOpenDemoPreview,
@@ -64,12 +51,12 @@ export function HeroLanding({
 }: HeroLandingProps) {
   return (
     <div className="mx-auto max-w-6xl px-4 pb-16 pt-8 sm:px-8 sm:pb-24 sm:pt-16 xl:max-w-7xl">
-      <section className="grid items-center gap-10 lg:grid-cols-[1.12fr_0.88fr] lg:gap-14">
+      <section className="grid items-center gap-10 lg:grid-cols-[1.06fr_0.94fr] lg:gap-12">
         <div className="space-y-5 sm:space-y-6">
           <div className="animate-blur-in inline-flex max-w-full items-center gap-2 rounded-full border border-primary/25 bg-accent px-3 py-1 text-[11px] font-medium text-accent-foreground sm:text-xs">
-            <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-primary animate-soft-pulse" />
+            <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-primary" />
             <span className="truncate">
-              Free to Use • Works With Your Own Free AI Key
+              Free to Use · Works With Your Own Free AI Key
             </span>
           </div>
 
@@ -148,77 +135,9 @@ export function HeroLanding({
           </div>
         </div>
 
-        {/* Live folder preview card — responsive on 360px phones & wide desktops */}
+        {/* Interactive live /graph simulation — responsive on 360px phones & wide desktops */}
         <div className="animate-blur-in delay-225 min-w-0">
-          <Card className="interactive-card overflow-hidden border-border bg-card shadow-2xl shadow-black/30">
-            <div className="flex items-center justify-between gap-2 border-b border-border bg-secondary/50 px-3.5 py-2.5 sm:px-4">
-              <div className="flex min-w-0 items-center gap-2 font-mono text-[11px] text-muted-foreground sm:text-xs">
-                <Terminal className="h-3.5 w-3.5 shrink-0 text-primary" />
-                <span className="truncate">my-app-setup.zip</span>
-              </div>
-              <Badge
-                variant="default"
-                className="shrink-0 font-mono text-[10px]"
-              >
-                <span className="h-1.5 w-1.5 rounded-full bg-primary animate-soft-pulse" />
-                ready to open
-              </Badge>
-            </div>
-
-            <CardContent className="space-y-4 p-4 font-mono text-[11px] leading-relaxed sm:p-5 sm:text-xs">
-              <div className="space-y-1 overflow-x-auto text-muted-foreground">
-                <p className="font-semibold text-foreground">my-app/</p>
-                <p className="whitespace-nowrap pl-2 sm:pl-3">
-                  ├── <span className="text-primary">START-HERE.md</span>{" "}
-                  <span className="opacity-70">
-                    — 1 copy-paste message to start
-                  </span>
-                </p>
-                <p className="whitespace-nowrap pl-2 sm:pl-3">
-                  ├── <span className="text-foreground">AGENTS.md</span>{" "}
-                  <span className="opacity-70">
-                    — keeps your AI focused &amp; clear
-                  </span>
-                </p>
-                <p className="whitespace-nowrap pl-2 sm:pl-3">
-                  ├── <span className="text-foreground">context/</span>{" "}
-                  <span className="opacity-70">
-                    — your app plan, design &amp; rules
-                  </span>
-                </p>
-                <p className="whitespace-nowrap pl-2 sm:pl-3">
-                  └── <span className="text-foreground">.agents/skills/</span>{" "}
-                  <span className="opacity-70">
-                    — built-in AI helpers for your app
-                  </span>
-                </p>
-              </div>
-
-              <div className="rounded-lg border border-border bg-background/80 p-3 sm:p-3.5">
-                <p className="mb-2 font-sans text-[11px] font-medium text-muted-foreground">
-                  Built-in AI helpers included in your download:
-                </p>
-                <div className="flex flex-wrap gap-1.5">
-                  {INCLUDED_SKILLS.map((skill) => (
-                    <span
-                      key={skill}
-                      className="rounded border border-border bg-secondary/70 px-2 py-0.5 text-[10px] text-foreground transition-colors hover:border-primary/40 hover:text-accent-foreground sm:text-[11px]"
-                    >
-                      {skill}
-                    </span>
-                  ))}
-                </div>
-              </div>
-
-              <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border pt-3 font-sans text-[11px] text-muted-foreground">
-                <span className="inline-flex items-center gap-1.5 text-accent-foreground">
-                  <FolderTree className="h-3.5 w-3.5 shrink-0" />
-                  Every file connected &amp; checked
-                </span>
-                <span>No coding experience required</span>
-              </div>
-            </CardContent>
-          </Card>
+          <HeroSimulation />
         </div>
       </section>
 
