@@ -113,6 +113,8 @@ Only unresolved items that genuinely block approval.
 
 ## 5. Completion Criterion & Human Gate
 Done when \`context/blueprints/<feature-slug>.md\` is written with zero circular dependencies, every task names a checkable CLI acceptance test, and you announce **\`Blueprint ready.\`** and **pause for explicit user approval** before any implementation starts.
+- **Never treat silence as approval.**
+- If implementation later uncovers a fundamental plan flaw, return to \`/architect\` to revise and re-approve the blueprint rather than redesigning silently.
 `;
 
   return {
@@ -224,47 +226,47 @@ function surfaceHarnessGuide(
     case "web":
       return {
         surfaceLabel: "Web Application",
-        cliHarness: `Run \`${cmds.test}\` plus headless CLI route/Playwright checks (\`npx playwright test --reporter=line\` when configured) and HTTP assertions against \`${blueprint.stack.framework}\` endpoints—printing concise pass/fail lines without vision screenshots.`,
+        cliHarness: `Boot the real \`${blueprint.stack.framework}\` app on an isolated port and run headless Playwright CLI journeys (\`npx playwright test --reporter=line\` asserting visible ARIA controls, real clicks/form submits, zero \`console.error\`/\`pageerror\`, and state surviving a full page reload) plus real HTTP + \`${blueprint.stack.database}\` row checks—printing compact terminal pass/fail lines with **zero vision-screenshot token burn**.`,
         interactiveHarness: `Start \`${cmds.dev}\`, open a single isolated browser tab, drive controls via accessible ARIA roles/labels (never brittle pixel coordinates), and verify both dark and high-contrast light themes at mobile (375px) and desktop (1280px) widths.`,
         doctorCheck: `Confirm dev port is reachable, environment variables are present, and \`${blueprint.stack.database}\` migrations/seed state are ready before driving.`,
         evidenceTargets:
-          "CLI test output, HTTP status + JSON payload assertions, persisted database row counts, and (in interactive mode) saved screenshots.",
+          "Headless Playwright/HTTP CLI output, zero uncaught console/page errors, HTTP status + JSON payload assertions, persisted database rows after reload, and (in interactive mode) saved screenshots.",
       };
     case "mobile":
       return {
         surfaceLabel: "iOS & Android Mobile Application",
-        cliHarness: `Run \`${cmds.test}\` (domain/service seam tests + React Native Testing Library) and headless Maestro CLI flows (\`maestro test .maestro/\` when installed) so verification finishes in terminal text with near-zero token burn.`,
+        cliHarness: `Drive real screen & navigation flows via headless Maestro CLI (\`maestro test .maestro/\`) or full-screen React Native journey harnesses against real SecureStore + \`${blueprint.stack.database}\` test records (asserting zero JS runtime/redbox errors and persisted state across app relaunch)—finishing in terminal text with near-zero token burn.`,
         interactiveHarness: `Boot a single simulator/emulator via \`${cmds.dev}\` (or \`agent-device\` / Expo), drive screens via \`testID\` / accessibility labels, and verify safe-area insets, bottom navigation, and offline/poor-network states.`,
         doctorCheck: `Confirm Metro/bundler health, clean simulator/emulator boot state, and reachable \`${blueprint.stack.database}\` backend config.`,
         evidenceTargets:
-          "CLI runner pass/fail summary, SecureStore/session state transitions, persisted backend records, and (in interactive mode) device screenshots.",
+          "Maestro/RN journey CLI summary, zero JS redbox/runtime errors, SecureStore/session transitions, persisted backend records after relaunch, and (in interactive mode) device screenshots.",
       };
     case "desktop":
       return {
         surfaceLabel: "Desktop Application (Windows / macOS / Linux)",
-        cliHarness: `Run \`${cmds.test}\` against core command handlers, IPC adapters, and isolated temp-directory \`${blueprint.stack.database}\` files—verifying desktop logic via CLI without launching GUI windows.`,
+        cliHarness: `Run real core command & IPC integration journeys (\`${cmds.test}\` + headless desktop/IPC harness) against an isolated scratch app-data directory (\`${blueprint.stack.database}\`), closing and re-opening the store to prove persisted state survives process restart without launching interactive GUI loops.`,
         interactiveHarness: `Launch \`${cmds.dev}\` against a temporary app-data directory, drive window views via WebDriver/CDP or keyboard shortcuts, and confirm window resize, focus rings, and clean shutdown.`,
         doctorCheck: `Confirm native toolchain/IPC build passes (\`${cmds.build}\`) and verify an isolated scratch data directory is active so user data is untouched.`,
         evidenceTargets:
-          "CLI test output, SQLite/local file state inside the scratch data dir, clean exit code 0, and (in interactive mode) window capture.",
+          "IPC/command journey output, verified SQLite/local file persistence inside the scratch data dir after restart, clean exit code 0, and (in interactive mode) window capture.",
       };
     case "cli":
       return {
         surfaceLabel: "Command-Line Interface (CLI)",
-        cliHarness: `Build or invoke via \`${cmds.dev}\` / \`${cmds.test}\` inside an isolated temporary directory (\`mkdtemp\`), passing non-interactive flags (\`--yes\`, \`--json\`) and asserting exact exit codes, \`stdout\`, \`stderr\`, and created files.`,
+        cliHarness: `Build (\`${cmds.build}\`) and spawn the **real compiled CLI binary/entrypoint** inside an isolated temporary directory (\`mkdtemp\`), passing non-interactive flags (\`--yes\`, \`--json\`), asserting exact exit codes (0 vs. invalid-input non-zero), \`stdout\`/\`stderr\`, created files, and idempotent re-run behavior.`,
         interactiveHarness: `Drive interactive terminal prompts inside an isolated PTY session to verify prompt ergonomics, help output, and Ctrl+C cancellation cleanup.`,
         doctorCheck: `Confirm \`${cmds.build}\` succeeds, binary/entrypoint resolves, and working directory is a disposable temp folder.`,
         evidenceTargets:
-          "Captured command invocation, exit code (0 on success, non-zero on invalid input), redacted stdout/stderr diff, and generated filesystem tree.",
+          "Captured real binary invocation, exit codes (0 on success, non-zero on invalid input), redacted stdout/stderr diff, and generated filesystem tree across repeated runs.",
       };
     case "api":
       return {
         surfaceLabel: "Backend API / Service",
-        cliHarness: `Run \`${cmds.test}\` plus scripted HTTP/ASGI/httptest requests exercising auth, tenant isolation, validation errors (400/401/403), idempotency, and persisted \`${blueprint.stack.database}\` state.`,
+        cliHarness: `Boot the real service against an isolated test schema and run scripted HTTP/ASGI/httptest multi-step user journeys (auth → create → mutate → 400/401/403 rejection checks → re-query persisted \`${blueprint.stack.database}\` state + idempotency replay), confirming zero unhandled 500s in server logs.`,
         interactiveHarness: `Boot \`${cmds.dev}\` against a disposable test database, run end-to-end \`curl\`/script sequences across multi-step workflows, and inspect OpenAPI/health endpoints.`,
         doctorCheck: `Confirm health endpoint returns ready, migrations are applied cleanly on a test schema, and required env vars are set.`,
         evidenceTargets:
-          "HTTP status codes, redacted response JSON, database row/state assertions before & after mutations, and clean server logs.",
+          "HTTP status codes, redacted response JSON, database row/state assertions before & after mutations, and clean server logs with zero unhandled exceptions.",
       };
   }
 }
@@ -286,12 +288,12 @@ function buildVerifySkill(blueprint: ProjectBlueprint): SkillSpec {
 ## Sub-features & Journey Steps
 ${wf.steps.map((s, i) => `${i + 1}. ${s}`).join("\n")}
 
-## How to Get to It (User POV)
-- Start from a clean, seeded test state and trigger: *${wf.trigger}*.
+## Seed & Preconditions (Isolated User POV)
+- Start from a clean, isolated test account/seed state (never mutate human dev data) and trigger: *${wf.trigger}*.
 
-## Driving It With \`/verify cli\` ($20-Plan Default — Near-Zero Credits)
-- Execute the domain/route/CLI integration test covering **${wf.name}** via \`${cmds.test}\` (or a dedicated headless CLI script).
-- Assert observable state & side effects:
+## Driving It With \`/verify cli\` ($20-Plan Default — Real Booted Runtime, Near-Zero Credits)
+- **No Unit-Test Shortcut:** \`/review\` already ran \`${cmds.test}\` unit tests. Drive **${wf.name}** through the **real booted runtime / headless E2E harness** defined in \`.agents/skills/verify/SKILL.md\` (creating the headless Playwright/Maestro/HTTP/CLI journey script first if one does not exist yet).
+- Assert observable end-to-end outcomes, reload/re-query persistence, and zero runtime/console/server errors:
 ${wf.acceptanceChecks.map((c) => `  - [ ] ${c}`).join("\n")}
 
 ## Edge Cases & Gotchas (Never Weaken Checks to Force Green)
@@ -309,11 +311,11 @@ ${wf.edgeCases.map((e) => `- ${e}`).join("\n")}
 
   const featuresReadme = `# ${blueprint.project.name} — User-POV Feature Verification Map
 
-Maintained by \`/verify\` and \`/verify maintain\`. Each file defines a real user-facing journey, how to prove it cheaply via **\`/verify cli\`** (default), and edge-case gotchas.
+Maintained by \`/verify\` and \`/verify maintain\`. Each file defines a real user-facing journey, how to prove it against the **real booted runtime** cheaply via **\`/verify cli\`** (default), and edge-case gotchas.
 
-## Cost-Conscious Modes
-- **\`/verify cli\` (Default — Recommended for $20/mo Plans):** Runs deterministic local CLI/headless harnesses and reads compact pass/fail output (**near-zero extra token cost**).
-- **\`/verify interactive\` (Opt-In Visual Pass):** Launches the live ${guide.surfaceLabel.toLowerCase()} only when you explicitly want visual layout/motion inspection before a release.
+## Cost-Conscious Modes (Zero Quality Compromise)
+- **\`/verify cli\` (Default — Recommended for $20/mo Plans):** Drives the **real booted app / headless E2E runner** via terminal commands (Playwright CLI, Maestro CLI, real HTTP/IPC/binary scripts) and reads compact text output (**full runtime proof at near-zero token cost**—unit tests alone never count).
+- **\`/verify interactive\` (Opt-In Visual Pass):** Launches the live ${guide.surfaceLabel.toLowerCase()} when you want human-eye visual layout, theme contrast, and motion inspection before a release.
 - **\`/verify maintain\`:** Audits this map against current source code so journeys never rot as ${blueprint.project.name} evolves.
 
 ## Mapped Features
@@ -322,15 +324,17 @@ ${featureFiles.map((f) => `- [\`${f.fileName}\`](./${f.fileName}) — **${f.titl
 
   const content = `---
 name: verify
-description: Standalone user-POV verification for ${blueprint.project.name} (${guide.surfaceLabel}). Supports '/verify cli' (default credit-saving CLI proof), '/verify interactive' (opt-in live visual proof), and '/verify maintain' (feature-map upkeep).
+description: Standalone user-POV verification for ${blueprint.project.name} (${guide.surfaceLabel}). Supports '/verify cli' (default booted-runtime CLI proof), '/verify interactive' (opt-in live visual proof), and '/verify maintain' (feature-map upkeep).
 ---
 
 # /verify — User-POV Verification & Feature Map for ${blueprint.project.name}
 
-Prove that **${blueprint.project.name}** genuinely works the way a real user experiences it—beyond *"it compiles"*—while respecting subscription token budgets.
+Prove that **${blueprint.project.name}** genuinely works the way a real user experiences it—beyond *"it compiles"* and beyond isolated unit tests—while respecting subscription token budgets.
+
+> **Hard Rigor Rule — Unit Tests Alone Never Count as \`/verify\`:** \`/review\` already runs \`${cmds.test}\`. \`/verify\` must exercise the **real booted runtime and public user entrypoints** (real routes, real auth/session boundaries, real persisted \`${blueprint.stack.database}\` / filesystem state, and zero uncaught runtime/\`console.error\`/server errors). \`/verify cli\` saves tokens by running headless E2E/CLI harnesses in the terminal instead of streaming screenshots—**never** by skipping the real runtime.
 
 ## Choose Mode First (Default = \`/verify cli\`)
-- **\`/verify cli\` (Default when invoked as bare \`/verify\`):** Execute local CLI/headless harnesses only. Fast, deterministic, and **near-zero extra token cost** (ideal for $20/mo plans).
+- **\`/verify cli\` (Default when invoked as bare \`/verify\`):** Execute headless E2E / booted-runtime CLI harnesses in the terminal. Full runtime proof at **near-zero extra token cost** (ideal for $20/mo plans).
 - **\`/verify interactive\`:** Run **only** when the user explicitly asks for a live browser, simulator, or desktop visual walkthrough.
 - **\`/verify maintain\`:** Reconcile \`.agents/skills/verify/features/README.md\` and sibling feature files against current source code.
 
@@ -345,11 +349,13 @@ Before driving anything, verify the target is healthy:
 Read \`.agents/skills/verify/features/README.md\` and the target feature file(s):
 - **In \`/verify cli\` mode:** ${guide.cliHarness}
 - **In \`/verify interactive\` mode:** ${guide.interactiveHarness}
+- If a feature does not yet have an executable headless CLI/E2E journey script, author that reusable script as part of verification so every future \`/verify cli\` run executes it in seconds.
 - Exercise the **real user path and public boundaries**—never internal test-only setters or mocked-out core logic.
 
-## 3. Capture Proof Evidence
+## 3. Capture Proof Evidence & Persistence Check
 Collect concrete, redacted evidence (redact any tokens/keys as \`<REDACTED>\`):
 - ${guide.evidenceTargets}
+- **Reload / Re-Query Proof:** Always verify that mutated state actually persisted (reload the page, re-query the database/API, or re-open the CLI/desktop store) and check logs for hidden errors.
 - If a precondition or seed step is missing, report \`BLOCKED\` and note the prerequisite under that feature's \`Gotchas\` rather than weakening the test.
 
 ## 4. Cleanup Without Destroying Evidence
@@ -492,7 +498,7 @@ ${profile.agentCommunicationSummary}
 2. Inspect the actual Git diff and run \`graphify query\` (when \`graphify-out/graph.json\` exists) to verify claimed modules, seams, and wiring exist on this branch.
 
 ## 2. Run Exact Stack CLI Verification Commands
-Execute and observe real CLI output (credit-fast—do not launch interactive browsers inside \`/review\`):
+Execute and observe real CLI output (passing isolated unit tests alone does not prove end-to-end integration works; keep routine review credit-fast without launching interactive browsers):
 ${cmds.typecheck ? `- Typecheck: \`${cmds.typecheck}\`\n` : ""}${cmds.lint ? `- Lint: \`${cmds.lint}\`\n` : ""}- Automated Tests: \`${cmds.test}\`
 - Production Build: \`${cmds.build}\`
 
@@ -511,6 +517,7 @@ Inspect modified code and tests for:
 - Hollow or mock-only assertions (e.g., \`expect(true).toBe(true)\`, or mocking the unit under test instead of asserting real behavioral outcomes)
 - Stubbed, \`TODO\`, or no-op handlers masquerading as completed workflows
 - Skipped/muted tests (\`skip\`, \`only\`) or suppressed type/lint errors hiding defects
+- Claims of passing builds, migrations, or flows that were never actually executed
 
 ## ${outputNum}. Evidence Labels & Actionable Output Report
 Label every check **\`Confirmed\`** (executed & observed), **\`Likely\`** (inspected, not executed), or **\`Not Verified\`**. Return **\`PASS\`**, **\`PASS WITH ISSUES\`**, or **\`BLOCKED\`**:
@@ -594,7 +601,7 @@ If invoked as bare \`/remember\` without arguments, ask whether to **save**, **r
 1. [Single concrete command — e.g., \`/graph resume <slug>\`]
 \`\`\`
 
-4. Confirm: *\`Memory saved to memory.md.\`*
+4. Do **not** mark \`.graph/runs/\` tasks \`verified\` or update \`context/progress-tracker.md\` inside \`/remember save\`. Confirm: *\`Memory saved to memory.md.\`*
 
 ---
 

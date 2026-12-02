@@ -402,7 +402,8 @@ export function validateGeneratedBundle(
     verifySkill &&
     (!verifySkill.content.includes("/verify cli") ||
       !verifySkill.content.includes("/verify interactive") ||
-      !verifySkill.content.includes("/verify maintain"))
+      !verifySkill.content.includes("/verify maintain") ||
+      !verifySkill.content.includes("Unit Tests Alone Never Count"))
   ) {
     ledgersAndSkillsValid = false;
     issues.push({
@@ -410,7 +411,22 @@ export function validateGeneratedBundle(
       severity: "error",
       filePath: ".agents/skills/verify/SKILL.md",
       message:
-        "/verify skill must define '/verify cli', '/verify interactive', and '/verify maintain' modes.",
+        "/verify skill must define '/verify cli', '/verify interactive', '/verify maintain', and enforce the booted-runtime rule ('Unit Tests Alone Never Count').",
+    });
+  }
+
+  const architectSkill = fileMap.get(".agents/skills/architect/SKILL.md");
+  if (
+    architectSkill &&
+    !architectSkill.content.includes("Never treat silence as approval")
+  ) {
+    ledgersAndSkillsValid = false;
+    issues.push({
+      code: "MISSING_ARCHITECT_APPROVAL_GUARD",
+      severity: "error",
+      filePath: ".agents/skills/architect/SKILL.md",
+      message:
+        "/architect skill must explicitly enforce 'Never treat silence as approval'.",
     });
   }
 
@@ -435,7 +451,8 @@ export function validateGeneratedBundle(
     rememberSkill &&
     (!rememberSkill.content.includes("/remember save") ||
       !rememberSkill.content.includes("/remember restore") ||
-      !rememberSkill.content.includes("/remember rule"))
+      !rememberSkill.content.includes("/remember rule") ||
+      !rememberSkill.content.includes("Do **not** mark"))
   ) {
     ledgersAndSkillsValid = false;
     issues.push({
@@ -443,7 +460,7 @@ export function validateGeneratedBundle(
       severity: "error",
       filePath: ".agents/skills/remember/SKILL.md",
       message:
-        "/remember skill must define '/remember save', '/remember restore', and '/remember rule' modes.",
+        "/remember skill must define save/restore/rule modes and forbid marking tasks verified during save.",
     });
   }
 
@@ -491,6 +508,8 @@ export function validateGeneratedBundle(
     const requiredReviewTokens = [
       "Anti-Falsification",
       "Comment Hygiene",
+      "never actually executed",
+      "passing isolated unit tests alone",
       "PASS WITH ISSUES",
       "BLOCKED",
       "graphify query",
