@@ -55,9 +55,7 @@ const BACKTICK_PATH_REGEX =
   /`((?:START-HERE\.md|AGENTS\.md|CLAUDE\.md|memory\.md|context\/[a-zA-Z0-9._/-]+|\.agents\/skills\/[a-zA-Z0-9._/-]+|\.claude\/skills\/[a-zA-Z0-9._/-]+))`/g;
 
 const WORKFLOW_SKILL_CALL_REGEX = new RegExp(
-  "`/(" +
-    KNOWN_WORKFLOW_SKILLS.join("|") +
-    ")(?:\\s+(?:save|restore|rule|cli|interactive|maintain))?`",
+  "`/(" + KNOWN_WORKFLOW_SKILLS.join("|") + ")(?:\\s+(?:save|restore|rule))?`",
   "g",
 );
 
@@ -400,9 +398,7 @@ export function validateGeneratedBundle(
   const verifySkill = fileMap.get(".agents/skills/verify/SKILL.md");
   if (
     verifySkill &&
-    (!verifySkill.content.includes("/verify cli") ||
-      !verifySkill.content.includes("/verify interactive") ||
-      !verifySkill.content.includes("/verify maintain") ||
+    (!verifySkill.content.includes("Auto-Sync Feature Map") ||
       !verifySkill.content.includes("Unit Tests Alone Never Count"))
   ) {
     ledgersAndSkillsValid = false;
@@ -411,7 +407,7 @@ export function validateGeneratedBundle(
       severity: "error",
       filePath: ".agents/skills/verify/SKILL.md",
       message:
-        "/verify skill must define '/verify cli', '/verify interactive', '/verify maintain', and enforce the booted-runtime rule ('Unit Tests Alone Never Count').",
+        "/verify skill must enforce automatic feature-map sync ('Auto-Sync Feature Map') and the booted-runtime rule ('Unit Tests Alone Never Count').",
     });
   }
 
@@ -554,6 +550,7 @@ export function validateGeneratedBundle(
     bundle.blueprint.stack.hasUi &&
     designSystemSkill &&
     (!designSystemSkill.content.includes("5-Line Product Direction") ||
+      !designSystemSkill.content.includes("Screenshot") ||
       !designSystemSkill.content.includes("Template Check"))
   ) {
     ledgersAndSkillsValid = false;
@@ -562,7 +559,7 @@ export function validateGeneratedBundle(
       severity: "error",
       filePath: ".agents/skills/design-system/SKILL.md",
       message:
-        "/design-system skill must include the 5-Line Product Direction and Template Check.",
+        "/design-system skill must include the 5-Line Product Direction, Screenshot gap-filling rule, and Template Check.",
     });
   }
 

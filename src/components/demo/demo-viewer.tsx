@@ -153,8 +153,8 @@ export function DemoViewer() {
       {
         number: "04",
         title: "Test Real App",
-        command: "/verify cli",
-        subtitle: "Drives live app fast & cheap",
+        command: "/verify",
+        subtitle: "Tests live app end-to-end",
         targetPath: ".agents/skills/verify/SKILL.md",
         icon: FlaskConical,
       },

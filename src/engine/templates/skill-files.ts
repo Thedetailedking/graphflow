@@ -200,7 +200,7 @@ ${subagentHints}
 ## 6. Compounding Trust Ratchet & Completion Criterion
 Done when every task in \`.graph/runs/<task-slug>.md\` is \`verified\`, \`graphify update .\` is current, \`context/progress-tracker.md\` is updated, and:
 - **Ratchet Applied:** Any defect or retry encountered during the run is locked into a structural guard (type/schema, lint/structural test, or behavioral seam test) + \`context/lessons.md\` entry.
-${imprintLine}- Recommend \`/verify cli\` when a user-facing milestone is ready for end-to-end journey proof, or \`/remember save\` when pausing.
+${imprintLine}- Recommend \`/verify\` when a user-facing milestone is ready for end-to-end real-app testing, or \`/remember save\` when pausing.
 `;
 
   return {
@@ -288,11 +288,11 @@ function buildVerifySkill(blueprint: ProjectBlueprint): SkillSpec {
 ## Sub-features & Journey Steps
 ${wf.steps.map((s, i) => `${i + 1}. ${s}`).join("\n")}
 
-## Seed & Preconditions (Isolated User POV)
+## Seed & Preconditions (Isolated State)
 - Start from a clean, isolated test account/seed state (never mutate human dev data) and trigger: *${wf.trigger}*.
 
-## Driving It With \`/verify cli\` (Fast Terminal Check — Real Booted Runtime, Near-Zero Credits)
-- **No Unit-Test Shortcut:** \`/review\` already ran \`${cmds.test}\` unit tests. Drive **${wf.name}** through the **real booted runtime / headless E2E harness** defined in \`.agents/skills/verify/SKILL.md\` (creating the headless Playwright/Maestro/HTTP/CLI journey script first if one does not exist yet).
+## How \`/verify\` Tests This Journey (Real Booted Runtime)
+- **No Unit-Test Shortcut:** \`/review\` already ran \`${cmds.test}\` unit tests. Drive **${wf.name}** through the **real booted runtime / headless E2E harness** defined in \`.agents/skills/verify/SKILL.md\` (creating the reusable journey script first if one does not exist yet).
 - Assert observable end-to-end outcomes, reload/re-query persistence, and zero runtime/console/server errors:
 ${wf.acceptanceChecks.map((c) => `  - [ ] ${c}`).join("\n")}
 
@@ -311,12 +311,11 @@ ${wf.edgeCases.map((e) => `- ${e}`).join("\n")}
 
   const featuresReadme = `# ${blueprint.project.name} — Real-App Feature Verification Map
 
-Maintained by \`/verify\` and \`/verify maintain\`. Each file defines a real user-facing journey, how to prove it against the **real booted runtime** cheaply via **\`/verify cli\`** (default), and edge-case gotchas.
+Automatically kept in sync whenever you run \`/verify\`. Each file defines a real user-facing journey, how to prove it against the **real booted runtime**, and edge-case gotchas.
 
-## Verification Modes (Zero Quality Compromise)
-- **\`/verify cli\` (Fast Terminal Check — Default):** Drives the **real booted app / headless E2E runner** via terminal commands (Playwright CLI, Maestro CLI, real HTTP/IPC/binary scripts) and reads compact text output (**full runtime proof at near-zero token cost**—unit tests alone never count).
-- **\`/verify interactive\` (Live Visual Walkthrough — Optional):** Launches the live ${guide.surfaceLabel.toLowerCase()} when you want human-eye visual layout, theme contrast, and motion inspection before a release.
-- **\`/verify maintain\`:** Audits this map against current source code so journeys never rot as ${blueprint.project.name} evolves.
+## How \`/verify\` Runs
+- **Default (Fast Terminal Runtime Proof):** Drives the **real booted app / headless E2E runner** via terminal commands (Playwright CLI, Maestro CLI, real HTTP/IPC/binary scripts) for full runtime proof at near-zero AI credit cost.
+- **Visual Walkthrough (On Request):** If you say *"open it in the browser/window so I can watch"*, \`/verify\` launches the live ${guide.surfaceLabel.toLowerCase()} for visual inspection.
 
 ## Mapped Features
 ${featureFiles.map((f) => `- [\`${f.fileName}\`](./${f.fileName}) — **${f.title}**`).join("\n")}
@@ -324,67 +323,54 @@ ${featureFiles.map((f) => `- [\`${f.fileName}\`](./${f.fileName}) — **${f.titl
 
   const content = `---
 name: verify
-description: Standalone real-app verification for ${blueprint.project.name} (${guide.surfaceLabel}). Supports '/verify cli' (fast terminal check against booted runtime), '/verify interactive' (live visual walkthrough), and '/verify maintain' (feature-map upkeep).
+description: Standalone end-to-end real-app verification for ${blueprint.project.name} (${guide.surfaceLabel}). Automatically keeps feature maps in sync and proves the booted application works end-to-end via fast terminal harnesses (or live visual window when requested).
 ---
 
-# /verify — Real-App Verification & Feature Map for ${blueprint.project.name}
+# /verify — Real-App End-to-End Verification for ${blueprint.project.name}
 
-Prove that **${blueprint.project.name}** genuinely works the way a real user experiences it—beyond *"it compiles"* and beyond isolated unit tests—while keeping AI credit usage low.
+Prove that **${blueprint.project.name}** genuinely works end-to-end on the **real running application**—beyond *"it compiles"* and beyond isolated unit tests—with a single \`/verify\` command.
 
-> **Hard Rigor Rule — Unit Tests Alone Never Count as \`/verify\`:** \`/review\` already runs \`${cmds.test}\`. \`/verify\` must exercise the **real booted runtime and public user entrypoints** (real routes, real auth/session boundaries, real persisted \`${blueprint.stack.database}\` / filesystem state, and zero uncaught runtime/\`console.error\`/server errors). \`/verify cli\` saves tokens by running headless E2E/CLI harnesses in the terminal instead of streaming screenshots—**never** by skipping the real runtime.
-
-## Choose Mode First (Default = \`/verify cli\`)
-- **\`/verify cli\` (Fast Terminal Check — Default):** Execute headless E2E / booted-runtime CLI harnesses in the terminal. Full runtime proof at **near-zero extra token cost**.
-- **\`/verify interactive\` (Live Visual Walkthrough — Optional):** Run **only** when the user explicitly asks for a live browser, simulator, or desktop visual walkthrough.
-- **\`/verify maintain\`:** Reconcile \`.agents/skills/verify/features/README.md\` and sibling feature files against current source code.
+> **Hard Rigor Rule — Unit Tests Alone Never Count as \`/verify\`:** \`/review\` already runs \`${cmds.test}\`. \`/verify\` must exercise the **real booted runtime and public user entrypoints** (real routes, real auth/session boundaries, real persisted \`${blueprint.stack.database}\` / filesystem state, and zero uncaught runtime/\`console.error\`/server errors). By default, run headless E2E/CLI harnesses in the terminal so credit usage stays minimal; launch a live browser/simulator/desktop window **only** when the user explicitly asks to watch or inspect visually.
 
 ---
 
-## 1. Doctor (Read-Only Pre-Flight Check)
-Before driving anything, verify the target is healthy:
+## 1. Auto-Sync Feature Map First (\`.agents/skills/verify/features/README.md\`)
+Before running checks, reconcile \`.agents/skills/verify/features/README.md\` and its feature files against current routes/screens/commands (via \`graphify query\`):
+- Add or update feature journey files inside \`.agents/skills/verify/features/\` (and mirror to \`.claude/skills/verify/features/\` when present) whenever new user-facing flows exist.
+- **Never weaken expectations** to match broken code—if current code violates an intended feature flow, keep the expectation intact and flag a **Product Regression**.
+
+## 2. Doctor (Read-Only Pre-Flight Check)
+Verify the target is healthy before driving:
 - ${guide.doctorCheck}
 - Refuse to double-drive or wipe a shared user session; use isolated test ports, temp directories, or test accounts.
 
-## 2. Drive Real User Journeys (\`.agents/skills/verify/features/README.md\`)
-Read \`.agents/skills/verify/features/README.md\` and the target feature file(s):
-- **In \`/verify cli\` mode:** ${guide.cliHarness}
-- **In \`/verify interactive\` mode:** ${guide.interactiveHarness}
-- If a feature does not yet have an executable headless CLI/E2E journey script, author that reusable script as part of verification so every future \`/verify cli\` run executes it in seconds.
+## 3. Drive Real User Journeys
+Execute the requested (or all) journeys in \`.agents/skills/verify/features/README.md\`:
+- **Default Fast Terminal Harness:** ${guide.cliHarness}
+- **When User Requests Live Visual Walkthrough:** ${guide.interactiveHarness}
+- If a feature does not yet have an executable headless CLI/E2E journey script, author that reusable script as part of verification so every future \`/verify\` run executes it in seconds.
 - Exercise the **real user path and public boundaries**—never internal test-only setters or mocked-out core logic.
 
-## 3. Capture Proof Evidence & Persistence Check
-Collect concrete, redacted evidence (redact any tokens/keys as \`<REDACTED>\`):
-- ${guide.evidenceTargets}
+## 4. Persistence Proof & Clean Teardown
+- Collect redacted proof evidence (redact any tokens/keys as \`<REDACTED>\`): ${guide.evidenceTargets}
 - **Reload / Re-Query Proof:** Always verify that mutated state actually persisted (reload the page, re-query the database/API, or re-open the CLI/desktop store) and check logs for hidden errors.
-- If a precondition or seed step is missing, report \`BLOCKED\` and note the prerequisite under that feature's \`Gotchas\` rather than weakening the test.
-
-## 4. Cleanup Without Destroying Evidence
-- Tear down only the processes, scratch directories, or test records started by this run (never kill unrelated user processes by generic name).
-- Confirm captured test output/artifacts still exist after teardown.
-
----
-
-## Upkeep Mode (\`/verify maintain\`)
-When asked to run \`/verify maintain\`:
-1. Compare \`.agents/skills/verify/features/README.md\` and its feature files against current routes/commands/screens (via \`graphify query\`).
-2. **Edit Scope:** Modify **only** files inside \`.agents/skills/verify/\` (and its \`.claude/skills/verify/\` mirror when present). If you discover broken product behavior, report it as a **Product Regression**—do not paper over broken code by weakening feature-map expectations.
-3. Re-run \`/verify cli\` on any updated journey to prove the recipe works before declaring \`clean\` or \`updated\`.
+- Tear down only the processes, scratch directories, or test records started by this run, confirming captured evidence remains intact.
 
 ## Completion Criterion
-Done when every requested feature journey has executed end-to-end in the chosen mode, cleanup has completed cleanly, and you report an explicit **\`PASS\`**, **\`PASS + NOTES\`**, or **\`FAIL\`** verdict citing exact command outputs and side-effect checks.
+Done when the feature map is synced, every target journey has executed end-to-end against the booted runtime, cleanup is complete, and you report an explicit **\`PASS\`**, **\`PASS + NOTES\`**, or **\`FAIL\`** verdict citing exact command outputs and persistence checks.
 `;
 
   return {
     id: "verify",
     content,
     description:
-      "Standalone credit-conscious user-POV verification (/verify cli, /verify interactive, /verify maintain) with pre-seeded feature journeys.",
+      "Single-command real-app verification (/verify) with automatic feature-map sync and booted-runtime terminal harnesses.",
     extraFiles: [
       {
         relativePath: "features/README.md",
         content: featuresReadme,
         description:
-          "Index of user-POV feature verification journeys and credit-saving CLI vs. interactive modes.",
+          "Auto-synced index of real-app feature verification journeys.",
       },
       ...featureFiles.map((f) => ({
         relativePath: f.relativePath,
@@ -638,13 +624,15 @@ function buildDesignSystemSkill(blueprint: ProjectBlueprint): SkillSpec {
 
   const content = `---
 name: design-system
-description: Establish product-derived UI direction and extract deep 8-layer UI/UX craft from 1–2 inspiration URLs or brand specs for ${blueprint.project.name} (${surface}). Codifies anti-AI-slop rules, dual-theme contrast, custom controls, skeleton choreography, interaction physics, and mobile-native polish into context/ui-tokens.md and context/ui-rules.md.
+description: Establish product-derived UI direction and extract deep 8-layer UI/UX craft from reference URLs, screenshots, mockups, or brand specs for ${blueprint.project.name} (${surface}). Automatically fills in missing motion, custom-control, skeleton, counterpart-theme, and mobile-native craft into context/ui-tokens.md and context/ui-rules.md.
 ---
 
-# /design-system — Product Direction & Deep 8-Layer UI Craft Extractor
+# /design-system — Product Direction, Reference & Screenshot Craft Extractor
 
-Use when the user shares 1–2 website/app URLs they love, brings an existing design system, or asks to establish/upgrade the visual and interaction language of **${blueprint.project.name}**.${inspirationNote}
-> **Why This Skill Exists:** Non-designers share reference links expecting the *complete feel*—quiet chrome, deliberate spacing, crisp contrast, native-feeling motion, and real product character—not two copied hex colors pasted over AI-slop defaults.
+Use when the user shares 1–2 website/app URLs, pastes a **screenshot, mockup, or color palette image**, or asks to establish/upgrade the visual and interaction language of **${blueprint.project.name}**.${inspirationNote}
+> **Why This Skill Exists:** Non-designers share links or screenshots expecting the *complete feel*—quiet chrome, deliberate spacing, crisp contrast, native-feeling motion, and real product character—not two copied hex colors pasted over stiff browser defaults.
+>
+> **Screenshot & Partial-Image Gap-Filling Rule:** A static screenshot or color swatch shows colors, layout, and mood—but **never** shows animations, dropdown physics, loading skeletons, press states, the opposite light/dark theme, or mobile touch behavior. Whenever given an image or partial spec, extract all **visible visual DNA** (palette, surface hierarchy, typography mood, 4px density, corner radii) **and automatically synthesize all missing invisible layers** (Layers 2, 3, 4, 5, and 7 below) so they match the image's exact character seamlessly.
 
 ---
 

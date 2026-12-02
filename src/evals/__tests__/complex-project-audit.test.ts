@@ -463,6 +463,9 @@ describe("Complex Multi-Tenant Enterprise Project Stress-Test (REGI-Grade Audit)
     expect(byPath.get(".agents/skills/design-system/SKILL.md")).toContain(
       "8 UI/UX Craft Layers",
     );
+    expect(byPath.get(".agents/skills/design-system/SKILL.md")).toContain(
+      "Screenshot",
+    );
     expect(byPath.get(".agents/skills/diagnose/SKILL.md")).toContain(
       "Revert immediately",
     );
@@ -470,10 +473,13 @@ describe("Complex Multi-Tenant Enterprise Project Stress-Test (REGI-Grade Audit)
       "Red-Capable",
     );
     expect(byPath.get(".agents/skills/verify/SKILL.md")).toContain(
-      "/verify cli",
+      "Unit Tests Alone Never Count",
+    );
+    expect(byPath.get(".agents/skills/verify/SKILL.md")).toContain(
+      "Auto-Sync Feature Map",
     );
     expect(byPath.get(".agents/skills/verify/features/README.md")).toContain(
-      "/verify maintain",
+      "Mapped Features",
     );
     expect(byPath.get("AGENTS.md")).toContain("Compounding Trust Ratchet");
     expect(byPath.get("context/code-standards.md")).toContain(

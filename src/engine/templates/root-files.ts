@@ -65,12 +65,12 @@ export function renderStartHereMd(blueprint: ProjectBlueprint): string {
     ? [
         "| `context/ui-tokens.md` & `context/ui-rules.md` | Dual-theme visual tokens, custom controls, skeleton loading & motion rules |",
         "| `context/ui-registry.md` _(Living Ledger)_ | Starts empty; populated by `/imprint` only after reusable UI components are built and checked |",
-        "| `/design-system`, `/imprint` & `/ui-refine` | Reference design extraction, reusable UI pattern registry, and final screen polish |",
+        "| `/design-system`, `/imprint` & `/ui-refine` | Reference URL/screenshot design extraction, reusable UI registry, and final screen polish |",
       ].join("\n")
     : "";
 
   const uiCommandRow = blueprint.stack.hasUi
-    ? "| `/design-system` & `/ui-refine` | Match a reference design early, then polish finished screens after features work |"
+    ? "| `/design-system` & `/ui-refine` | Turn a website link or screenshot into a complete design system early, then polish screens after features work |"
     : "";
 
   const claudeNote = layout.includeClaudeMd
@@ -103,7 +103,7 @@ ${bootstrapPrompt}
 1. Paste Setup Prompt  ──▶  2. /graph (Plan ─▶ Your OK ─▶ Build ─▶ Auto-Check)
                                     │
                                     ▼
-                            3. /verify cli  (Test the real running app fast)
+                            3. /verify (Test the real running app end-to-end)
                                     │
                                     ▼
                             4. Ship  ·  /diagnose (bugs)  ·  /remember (save/rules)
@@ -114,8 +114,7 @@ ${bootstrapPrompt}
 | Command | When to Use It |
 |---|---|
 | \`/graph <what to build>\` | **Start any feature or phase** (e.g., \`/graph Start Phase 2\`). Plans first, waits for your OK, builds it, and auto-checks the code. |
-| \`/verify cli\` _(Default)_ | **Fast Terminal Check:** Tests your real running app end-to-end using terminal scripts so you get full proof without burning extra credits. |
-| \`/verify interactive\` _(Optional)_ | **Live Visual Walkthrough:** Opens the real browser, simulator, or app window when you want to inspect the screens yourself. |
+| \`/verify\` | **Test the real running app:** Automatically updates your feature map and tests your booted app end-to-end via fast terminal checks (or say *"open it in the browser"* if you want a live visual walkthrough). |
 | \`/diagnose <bug or slow step>\` | **Fix hard bugs or slow pages** using real before-and-after measurements instead of guesswork. |
 | \`/remember rule\` | **Never repeat a correction twice:** Say *"lock this in"* or run \`/remember rule\` to turn a preference into a permanent automatic check. |
 | \`/remember save\` / \`restore\` | **Pause or switch chats anytime:** Saves your exact progress before closing and picks back up in a fresh chat. |
@@ -136,7 +135,7 @@ ${uiCommandRow ? `${uiCommandRow}\n` : ""}
 | \`memory.md\` _(Living Handoff)_ | Temporary session notes managed by \`/remember save\` and \`/remember restore\` |
 ${uiRow ? `${uiRow}\n` : ""}| \`/graph\` | **Main coordinator** — plans via \`/architect\`, builds tasks, runs \`/review\`, and repairs issues |
 | \`/architect\` | Drafts approval-gated blueprints in \`context/blueprints/\` before large edits |
-| \`/verify\` | Tests the real running app (\`/verify cli\` fast default, \`/verify interactive\` visual, \`/verify maintain\`) |
+| \`/verify\` | Standalone real-app verifier — auto-syncs \`.agents/skills/verify/features/\` and tests the booted app |
 | \`/diagnose\` | Reproduces bugs cleanly and optimizes slow code with before/after proof |
 | \`/review\` | Independent final check: blueprint match, stack commands, code hygiene & honesty checks |
 | \`/remember\` | Session handoffs (\`/remember save\`, \`/remember restore\`) & permanent rules (\`/remember rule\`) |${claudeNote}
@@ -166,7 +165,7 @@ export function renderAgentsMd(blueprint: ProjectBlueprint): string {
 ## 8. UI Craft, Reference Inspiration & Refinement
 
 For interface work, read \`context/ui-tokens.md\`, \`context/ui-rules.md\`, and \`context/ui-registry.md\` alongside the active blueprint:
-- **Reference Inspiration (\`/design-system\`):** Whenever the user shares 1–2 inspiration URLs or asks to adopt a reference site's feel, run \`/design-system\` to extract all **8 craft layers** (dual-theme contrast, custom non-native controls, persistent-shell skeletons, fluid motion curves, mobile bottom-nav/sheet ergonomics, typography rhythm, complete states, originality)—never scrape only hex colors.
+- **Reference Links & Screenshots (\`/design-system\`):** Whenever the user shares reference URLs, screenshots, mockups, or brand colors, run \`/design-system\` once to extract visible visual DNA and fill in all invisible craft gaps across **all 8 layers** (dual-theme contrast, custom non-native controls, persistent-shell skeletons, motion physics, mobile-native ergonomics, 4px rhythm, complete states, originality). Do **not** re-call \`/design-system\` automatically inside routine \`/graph\` waves.
 - **Zero Native Browser Controls:** Build custom themed selects/popovers, checkboxes, search inputs, dialogs, and slim scrollbars aligned with \`context/ui-tokens.md\`.
 - **UI Refinement (\`/ui-refine\`):** Run as a separate user-triggered stage *after* functional implementation and \`/review\` pass (\`/ui-refine\` → plan → approval → implementation → \`/review\` → \`/imprint\`).
 `
@@ -257,7 +256,7 @@ ${renderBulletList(profile.agentCommunicationRules)}${waitWhatRule}
 - **Installed Workflow Skills:**
   - \`/graph\` (\`.agents/skills/graph/SKILL.md\`) — Master coordinator for blueprints, task graphs, \`.graph/runs/\`, repairs, and trust ratchet.
   - \`/architect\` (\`.agents/skills/architect/SKILL.md\`) — Approval-gated blueprints with CLI-verifiable seams and task dependency tables.
-  - \`/verify\` (\`.agents/skills/verify/SKILL.md\`) — Standalone real-app verification (\`/verify cli\` fast terminal default, \`/verify interactive\` visual walkthrough, \`/verify maintain\`) + \`.agents/skills/verify/features/README.md\`.
+  - \`/verify\` (\`.agents/skills/verify/SKILL.md\`) — Standalone real-app verifier: auto-syncs \`.agents/skills/verify/features/README.md\` and drives the booted app end-to-end via fast terminal checks (or live window when requested).
   - \`/diagnose\` (\`.agents/skills/diagnose/SKILL.md\`) — Tight red-loop bug diagnosis + \`measure → fix → remeasure\` performance optimization.
   - \`/review\` (\`.agents/skills/review/SKILL.md\`) — Read-only assessor auditing CLI checks, domain risks, comment/UI craft, and Anti-Falsification.
   - \`/remember\` (\`.agents/skills/remember/SKILL.md\`) — Session handoffs (\`/remember save\`, \`/remember restore\`) and permanent rule lock (\`/remember rule\`).
