@@ -63,10 +63,14 @@ export function renderStartHereMd(blueprint: ProjectBlueprint): string {
 
   const uiRow = blueprint.stack.hasUi
     ? [
-        "| `context/ui-tokens.md` & `context/ui-rules.md` | Dual-theme visual tokens, zero-native-control rules, skeleton choreography & motion rules |",
-        "| `context/ui-registry.md` _(Living Ledger)_ | Starts empty; populated by `/imprint` only after reusable UI components are built, reviewed, and approved |",
-        "| `/design-system`, `/imprint` & `/ui-refine` | Deep 8-layer inspiration extraction, proven UI pattern registry, and 5-pass UI refinement |",
+        "| `context/ui-tokens.md` & `context/ui-rules.md` | Dual-theme visual tokens, custom controls, skeleton loading & motion rules |",
+        "| `context/ui-registry.md` _(Living Ledger)_ | Starts empty; populated by `/imprint` only after reusable UI components are built and checked |",
+        "| `/design-system`, `/imprint` & `/ui-refine` | Reference design extraction, reusable UI pattern registry, and final screen polish |",
       ].join("\n")
+    : "";
+
+  const uiCommandRow = blueprint.stack.hasUi
+    ? "| `/design-system` & `/ui-refine` | Match a reference design early, then polish finished screens after features work |"
     : "";
 
   const claudeNote = layout.includeClaudeMd
@@ -79,7 +83,7 @@ export function renderStartHereMd(blueprint: ProjectBlueprint): string {
 >
 > Platform Surface: **${surface.toUpperCase()}** | Configured for **${targetNames}** | Builder Profile: **${profile.label}**
 
-Welcome! This folder is a complete, interconnected **Graph Engineering** setup tailored to **${blueprint.project.name}**. Instead of manually chaining prompts or repeating the same corrections across chats, **\`/graph\` coordinates your workflow** and **compounds project reliability over time**.
+Welcome! This folder gives your AI coding tool clear rules, a step-by-step plan, and built-in checks for **${blueprint.project.name}**—so it builds smoothly without breaking working code or forgetting what you decided.
 
 ## Step 1: Open This Folder in Your Coding Agent
 
@@ -87,41 +91,55 @@ Open the \`${blueprint.project.slug}/\` folder directly in **${targetNames}**.
 
 ## Step 2: Paste This One-Time Setup Prompt Into Your Agent Chat
 
-Copy the entire block below and send it as your first message. Your agent will install the companion skills (\`graphify\`, \`ponytail\`), verify your setup, and start **Phase 1** through \`/graph\`.
+Copy the entire block below and send it as your first message. Your agent will install the helper tools (\`graphify\`, \`ponytail\`), check the setup, and start **Phase 1** inside \`/graph\`.
 
 \`\`\`markdown
 ${bootstrapPrompt}
 \`\`\`
 
-## How You Work Day-to-Day (\`/graph\` + Credit-Smart Verification)
+## How Your Daily Workflow Flows
 
-1. **Tell \`/graph\` what to build:** e.g., \`/graph Start Phase 2 from context/build-plan.md\`. Small isolated fixes execute directly; larger features invoke \`/architect\` and pause **only** for your blueprint approval.
-2. **Credit-Friendly Routine Checks ($20-Plan Safe):** During normal \`/graph\` waves, \`/review\` runs fast local CLI checks (\`typecheck\`, \`lint\`, \`test\`, \`build\`, \`graphify update .\`) without burning credits on heavy browser loops.
-3. **Milestone User-POV Verification (\`/verify\`):** When a feature or milestone is ready, run \`/verify cli\` (default — executes local CLI/headless journeys from \`.agents/skills/verify/features/\` at near-zero token cost) or \`/verify interactive\` when you want a live visual walkthrough.
-4. **Hard Bugs & Slow Paths (\`/diagnose\`):** Run \`/diagnose\` to enforce a strict *red-repro-first* loop (or \`measure → fix → remeasure\` for performance bottlenecks).
-5. **Never Repeat Yourself Twice:** Anytime you correct a mistake twice or say *"lock this in"* (or \`/remember rule\`), your agent encodes it into types/lint/tests + \`context/\` so it stays fixed permanently.
-6. **Pause or Switch Agents Anytime:** Run \`/remember save\` before closing and \`/remember restore\` in a new session.
+\`\`\`text
+1. Paste Setup Prompt  ──▶  2. /graph (Plan ─▶ Your OK ─▶ Build ─▶ Auto-Check)
+                                    │
+                                    ▼
+                            3. /verify cli  (Test the real running app fast)
+                                    │
+                                    ▼
+                            4. Ship  ·  /diagnose (bugs)  ·  /remember (save/rules)
+\`\`\`
 
-## Durable Context vs. Living Ledgers
+## What to Type (Quick Command Cheat Sheet)
+
+| Command | When to Use It |
+|---|---|
+| \`/graph <what to build>\` | **Start any feature or phase** (e.g., \`/graph Start Phase 2\`). Plans first, waits for your OK, builds it, and auto-checks the code. |
+| \`/verify cli\` _(Default)_ | **Fast Terminal Check:** Tests your real running app end-to-end using terminal scripts so you get full proof without burning extra credits. |
+| \`/verify interactive\` _(Optional)_ | **Live Visual Walkthrough:** Opens the real browser, simulator, or app window when you want to inspect the screens yourself. |
+| \`/diagnose <bug or slow step>\` | **Fix hard bugs or slow pages** using real before-and-after measurements instead of guesswork. |
+| \`/remember rule\` | **Never repeat a correction twice:** Say *"lock this in"* or run \`/remember rule\` to turn a preference into a permanent automatic check. |
+| \`/remember save\` / \`restore\` | **Pause or switch chats anytime:** Saves your exact progress before closing and picks back up in a fresh chat. |
+${uiCommandRow ? `${uiCommandRow}\n` : ""}
+## What Each File in This Folder Does
 
 | File or Skill | Role & Ownership |
 |---|---|
-| \`AGENTS.md\` | Thin context router, authority order, 2-Strike Structural Ratchet, and Graphify contract |
-| \`context/project-overview.md\` | Dynamically scaled product purpose, roles, business rules, workflows, edge cases & acceptance checks |
-| \`context/architecture.md\` | Structural boundaries, folder layout, workspace/auth model, and security invariants |
-| \`context/build-plan.md\` | Intended milestone sequence & phase acceptance gates (expand active phases via \`/graph\` → \`/architect\`) |
-| \`context/code-standards.md\` | Stack rules, CLI-verifiable seams, comment/anti-rationalization discipline & verification commands |
-| \`context/library-docs.md\` | Approved stack packages, provider adapter boundaries, and dependency policy |
-| \`context/graph-system.md\` | Graph coordination principles, task contracts, failed-unit repair loop, and single-owner persistence |
-| \`context/progress-tracker.md\` _(Living Ledger)_ | Starts at Day 0; updated only after implementation passes \`/review\` + Graphify verification |
-| \`context/lessons.md\` _(Living Ledger)_ | Starts at Day 0; captures \`Rule / Evidence / Structural Guard / Applies To\` from real defects |
-| \`memory.md\` _(Living Handoff)_ | Temporary session continuity managed via \`/remember save\` and \`/remember restore\` |
-${uiRow ? `${uiRow}\n` : ""}| \`/graph\` | **Primary entry spine** — coordinates \`/architect\`, bounded workers, \`.graph/runs/\`, \`/review\`, repairs, and ratchet |
-| \`/architect\` | Produces approval-gated blueprints with CLI-verifiable seams under \`context/blueprints/\` |
-| \`/verify\` | Standalone user-POV verification (\`/verify cli\`, \`/verify interactive\`, \`/verify maintain\`) + \`features/\` map |
-| \`/diagnose\` | Tight red-loop bug diagnosis + evidence-driven \`measure → fix → remeasure\` performance optimization |
-| \`/review\` | Read-only independent assessor: blueprint match, stack commands, comment/UI craft & Anti-Falsification |
-| \`/remember\` | Session handoffs (\`/remember save\`, \`/remember restore\`) & permanent rule lock (\`/remember rule\`) |${claudeNote}
+| \`AGENTS.md\` | Main instruction router, project rules, and automatic quality checks |
+| \`context/project-overview.md\` | Product purpose, user roles, core workflows, edge cases & acceptance checks |
+| \`context/architecture.md\` | Folder layout, system boundaries, auth model, and security rules |
+| \`context/build-plan.md\` | Milestone-by-milestone roadmap and phase acceptance gates |
+| \`context/code-standards.md\` | Coding rules, comment hygiene & exact test/build commands |
+| \`context/library-docs.md\` | Approved packages and integration boundaries |
+| \`context/graph-system.md\` | How \`/graph\` coordinates tasks, repairs failures, and tracks progress |
+| \`context/progress-tracker.md\` _(Living Ledger)_ | Starts empty on Day 0; updated only after work passes \`/review\` |
+| \`context/lessons.md\` _(Living Ledger)_ | Starts empty on Day 0; records permanent fixes from real bugs |
+| \`memory.md\` _(Living Handoff)_ | Temporary session notes managed by \`/remember save\` and \`/remember restore\` |
+${uiRow ? `${uiRow}\n` : ""}| \`/graph\` | **Main coordinator** — plans via \`/architect\`, builds tasks, runs \`/review\`, and repairs issues |
+| \`/architect\` | Drafts approval-gated blueprints in \`context/blueprints/\` before large edits |
+| \`/verify\` | Tests the real running app (\`/verify cli\` fast default, \`/verify interactive\` visual, \`/verify maintain\`) |
+| \`/diagnose\` | Reproduces bugs cleanly and optimizes slow code with before/after proof |
+| \`/review\` | Independent final check: blueprint match, stack commands, code hygiene & honesty checks |
+| \`/remember\` | Session handoffs (\`/remember save\`, \`/remember restore\`) & permanent rules (\`/remember rule\`) |${claudeNote}
 `;
 }
 
@@ -239,7 +257,7 @@ ${renderBulletList(profile.agentCommunicationRules)}${waitWhatRule}
 - **Installed Workflow Skills:**
   - \`/graph\` (\`.agents/skills/graph/SKILL.md\`) — Master coordinator for blueprints, task graphs, \`.graph/runs/\`, repairs, and trust ratchet.
   - \`/architect\` (\`.agents/skills/architect/SKILL.md\`) — Approval-gated blueprints with CLI-verifiable seams and task dependency tables.
-  - \`/verify\` (\`.agents/skills/verify/SKILL.md\`) — Standalone user-POV verification (\`/verify cli\` default credit-saver, \`/verify interactive\`, \`/verify maintain\`) + \`.agents/skills/verify/features/README.md\`.
+  - \`/verify\` (\`.agents/skills/verify/SKILL.md\`) — Standalone real-app verification (\`/verify cli\` fast terminal default, \`/verify interactive\` visual walkthrough, \`/verify maintain\`) + \`.agents/skills/verify/features/README.md\`.
   - \`/diagnose\` (\`.agents/skills/diagnose/SKILL.md\`) — Tight red-loop bug diagnosis + \`measure → fix → remeasure\` performance optimization.
   - \`/review\` (\`.agents/skills/review/SKILL.md\`) — Read-only assessor auditing CLI checks, domain risks, comment/UI craft, and Anti-Falsification.
   - \`/remember\` (\`.agents/skills/remember/SKILL.md\`) — Session handoffs (\`/remember save\`, \`/remember restore\`) and permanent rule lock (\`/remember rule\`).

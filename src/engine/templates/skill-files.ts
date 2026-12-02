@@ -291,7 +291,7 @@ ${wf.steps.map((s, i) => `${i + 1}. ${s}`).join("\n")}
 ## Seed & Preconditions (Isolated User POV)
 - Start from a clean, isolated test account/seed state (never mutate human dev data) and trigger: *${wf.trigger}*.
 
-## Driving It With \`/verify cli\` ($20-Plan Default — Real Booted Runtime, Near-Zero Credits)
+## Driving It With \`/verify cli\` (Fast Terminal Check — Real Booted Runtime, Near-Zero Credits)
 - **No Unit-Test Shortcut:** \`/review\` already ran \`${cmds.test}\` unit tests. Drive **${wf.name}** through the **real booted runtime / headless E2E harness** defined in \`.agents/skills/verify/SKILL.md\` (creating the headless Playwright/Maestro/HTTP/CLI journey script first if one does not exist yet).
 - Assert observable end-to-end outcomes, reload/re-query persistence, and zero runtime/console/server errors:
 ${wf.acceptanceChecks.map((c) => `  - [ ] ${c}`).join("\n")}
@@ -305,17 +305,17 @@ ${wf.edgeCases.map((e) => `- ${e}`).join("\n")}
       title: wf.name,
       relativePath: `features/${fileName}`,
       content,
-      description: `Pre-seeded user-POV verification journey for ${wf.name}.`,
+      description: `Pre-seeded end-to-end verification journey for ${wf.name}.`,
     };
   });
 
-  const featuresReadme = `# ${blueprint.project.name} — User-POV Feature Verification Map
+  const featuresReadme = `# ${blueprint.project.name} — Real-App Feature Verification Map
 
 Maintained by \`/verify\` and \`/verify maintain\`. Each file defines a real user-facing journey, how to prove it against the **real booted runtime** cheaply via **\`/verify cli\`** (default), and edge-case gotchas.
 
-## Cost-Conscious Modes (Zero Quality Compromise)
-- **\`/verify cli\` (Default — Recommended for $20/mo Plans):** Drives the **real booted app / headless E2E runner** via terminal commands (Playwright CLI, Maestro CLI, real HTTP/IPC/binary scripts) and reads compact text output (**full runtime proof at near-zero token cost**—unit tests alone never count).
-- **\`/verify interactive\` (Opt-In Visual Pass):** Launches the live ${guide.surfaceLabel.toLowerCase()} when you want human-eye visual layout, theme contrast, and motion inspection before a release.
+## Verification Modes (Zero Quality Compromise)
+- **\`/verify cli\` (Fast Terminal Check — Default):** Drives the **real booted app / headless E2E runner** via terminal commands (Playwright CLI, Maestro CLI, real HTTP/IPC/binary scripts) and reads compact text output (**full runtime proof at near-zero token cost**—unit tests alone never count).
+- **\`/verify interactive\` (Live Visual Walkthrough — Optional):** Launches the live ${guide.surfaceLabel.toLowerCase()} when you want human-eye visual layout, theme contrast, and motion inspection before a release.
 - **\`/verify maintain\`:** Audits this map against current source code so journeys never rot as ${blueprint.project.name} evolves.
 
 ## Mapped Features
@@ -324,18 +324,18 @@ ${featureFiles.map((f) => `- [\`${f.fileName}\`](./${f.fileName}) — **${f.titl
 
   const content = `---
 name: verify
-description: Standalone user-POV verification for ${blueprint.project.name} (${guide.surfaceLabel}). Supports '/verify cli' (default booted-runtime CLI proof), '/verify interactive' (opt-in live visual proof), and '/verify maintain' (feature-map upkeep).
+description: Standalone real-app verification for ${blueprint.project.name} (${guide.surfaceLabel}). Supports '/verify cli' (fast terminal check against booted runtime), '/verify interactive' (live visual walkthrough), and '/verify maintain' (feature-map upkeep).
 ---
 
-# /verify — User-POV Verification & Feature Map for ${blueprint.project.name}
+# /verify — Real-App Verification & Feature Map for ${blueprint.project.name}
 
-Prove that **${blueprint.project.name}** genuinely works the way a real user experiences it—beyond *"it compiles"* and beyond isolated unit tests—while respecting subscription token budgets.
+Prove that **${blueprint.project.name}** genuinely works the way a real user experiences it—beyond *"it compiles"* and beyond isolated unit tests—while keeping AI credit usage low.
 
 > **Hard Rigor Rule — Unit Tests Alone Never Count as \`/verify\`:** \`/review\` already runs \`${cmds.test}\`. \`/verify\` must exercise the **real booted runtime and public user entrypoints** (real routes, real auth/session boundaries, real persisted \`${blueprint.stack.database}\` / filesystem state, and zero uncaught runtime/\`console.error\`/server errors). \`/verify cli\` saves tokens by running headless E2E/CLI harnesses in the terminal instead of streaming screenshots—**never** by skipping the real runtime.
 
 ## Choose Mode First (Default = \`/verify cli\`)
-- **\`/verify cli\` (Default when invoked as bare \`/verify\`):** Execute headless E2E / booted-runtime CLI harnesses in the terminal. Full runtime proof at **near-zero extra token cost** (ideal for $20/mo plans).
-- **\`/verify interactive\`:** Run **only** when the user explicitly asks for a live browser, simulator, or desktop visual walkthrough.
+- **\`/verify cli\` (Fast Terminal Check — Default):** Execute headless E2E / booted-runtime CLI harnesses in the terminal. Full runtime proof at **near-zero extra token cost**.
+- **\`/verify interactive\` (Live Visual Walkthrough — Optional):** Run **only** when the user explicitly asks for a live browser, simulator, or desktop visual walkthrough.
 - **\`/verify maintain\`:** Reconcile \`.agents/skills/verify/features/README.md\` and sibling feature files against current source code.
 
 ---

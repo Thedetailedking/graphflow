@@ -39,6 +39,29 @@ export default function DemoLoading() {
             </div>
           </div>
 
+          {/* Interactive Flow Strip Skeleton */}
+          <div className="space-y-3 rounded-xl border border-border bg-card/85 p-4 sm:p-5">
+            <div className="flex items-center justify-between gap-2">
+              <div className="space-y-1.5">
+                <Skeleton className="h-3.5 w-40 rounded-md" />
+                <Skeleton className="h-3 w-72 max-w-full rounded-md" />
+              </div>
+              <Skeleton className="h-5 w-32 rounded-full" />
+            </div>
+            <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-5">
+              {[0, 1, 2, 3, 4].map((step) => (
+                <div
+                  key={step}
+                  className="space-y-2 rounded-xl border border-border bg-background/60 p-3"
+                >
+                  <Skeleton className="h-3 w-20 rounded-md" />
+                  <Skeleton className="h-3.5 w-24 rounded-md" />
+                  <Skeleton className="h-3 w-full rounded-md" />
+                </div>
+              ))}
+            </div>
+          </div>
+
           <div className="space-y-4 lg:grid lg:grid-cols-[280px_1fr] lg:gap-5 lg:space-y-0">
             <Skeleton className="h-11 w-full rounded-lg lg:hidden" />
 

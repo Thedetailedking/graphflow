@@ -5,9 +5,14 @@ import { useMemo, useState } from "react";
 import {
   ArrowLeft,
   ArrowRight,
+  ChevronRight,
   FileCode2,
+  FlaskConical,
+  Layers,
+  Play,
   ShieldCheck,
   Sparkles,
+  Wrench,
 } from "lucide-react";
 import { createBlueprintFromPreset, type StackPresetId } from "@/domain";
 import { renderProjectBundle, validateGeneratedBundle } from "@/engine";
@@ -80,6 +85,15 @@ const DEMO_SAMPLES: readonly {
   },
 ];
 
+interface FlowStep {
+  number: string;
+  title: string;
+  command: string;
+  subtitle: string;
+  targetPath: string;
+  icon: typeof Play;
+}
+
 export function DemoViewer() {
   const [presetId, setPresetId] = useState<StackPresetId>("nextjs-supabase");
   const [selectedPath, setSelectedPath] = useState<string>("START-HERE.md");
@@ -110,8 +124,63 @@ export function DemoViewer() {
     return { bundle: rendered, validation: report };
   }, [presetId]);
 
+  const flowSteps: readonly FlowStep[] = useMemo(
+    () => [
+      {
+        number: "01",
+        title: "Start",
+        command: "START-HERE.md",
+        subtitle: "Open folder & paste setup prompt",
+        targetPath: "START-HERE.md",
+        icon: Play,
+      },
+      {
+        number: "02",
+        title: "Build",
+        command: "/graph",
+        subtitle: "Plan → your OK → build tasks",
+        targetPath: ".agents/skills/graph/SKILL.md",
+        icon: Layers,
+      },
+      {
+        number: "03",
+        title: "Auto-Check",
+        command: "/review",
+        subtitle: "Checks tests, build & rules",
+        targetPath: ".agents/skills/review/SKILL.md",
+        icon: ShieldCheck,
+      },
+      {
+        number: "04",
+        title: "Test Real App",
+        command: "/verify cli",
+        subtitle: "Drives live app fast & cheap",
+        targetPath: ".agents/skills/verify/SKILL.md",
+        icon: FlaskConical,
+      },
+      {
+        number: "05",
+        title: bundle.blueprint.stack.hasUi ? "Fix & Polish" : "Fix & Save",
+        command: bundle.blueprint.stack.hasUi ? "/diagnose · /ui-refine" : "/diagnose · /remember",
+        subtitle: bundle.blueprint.stack.hasUi
+          ? "Red-loop bugs & UI polish"
+          : "Red-loop bugs & handoffs",
+        targetPath: bundle.blueprint.stack.hasUi
+          ? ".agents/skills/ui-refine/SKILL.md"
+          : ".agents/skills/diagnose/SKILL.md",
+        icon: Wrench,
+      },
+    ],
+    [bundle.blueprint.stack.hasUi],
+  );
+
   const activeFile =
     bundle.files.find((f) => f.path === selectedPath) ?? bundle.files[0]!;
+
+  function handleSelectFlowStep(targetPath: string) {
+    const match = bundle.files.find((f) => f.path === targetPath);
+    setSelectedPath(match ? match.path : "START-HERE.md");
+  }
 
   return (
     <div className="relative min-h-screen bg-architectural-grid">
@@ -181,6 +250,80 @@ export function DemoViewer() {
               ))}
             </div>
           </div>
+
+          {/* Interactive "How You Use This Setup" Flow Strip */}
+          <Card className="border-border bg-card/85">
+            <CardContent className="space-y-3 p-4 sm:p-5">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="space-y-0.5">
+                  <p className="font-mono text-[11px] font-semibold uppercase tracking-wider text-primary">
+                    How You Use This Setup
+                  </p>
+                  <p className="text-xs text-muted-foreground">
+                    Click any step to inspect the exact guide or skill that runs
+                    it inside the generated folder.
+                  </p>
+                </div>
+                <Badge variant="outline" className="font-mono text-[10px]">
+                  Viewing: {activeFile.path}
+                </Badge>
+              </div>
+
+              <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-5">
+                {flowSteps.map((step, index) => {
+                  const Icon = step.icon;
+                  const isActive = activeFile.path === step.targetPath;
+
+                  return (
+                    <div
+                      key={step.number}
+                      className="flex items-stretch gap-1.5"
+                    >
+                      <button
+                        type="button"
+                        onClick={() => handleSelectFlowStep(step.targetPath)}
+                        className={cn(
+                          "interactive-card flex flex-1 cursor-pointer flex-col justify-between gap-2 rounded-xl border p-3 text-left transition-all",
+                          isActive
+                            ? "border-primary bg-accent/70 ring-1 ring-primary/35"
+                            : "border-border bg-background/60 hover:border-[var(--border-strong)] hover:bg-secondary/50",
+                        )}
+                      >
+                        <div className="flex items-center justify-between gap-2">
+                          <span
+                            className={cn(
+                              "inline-flex items-center gap-1.5 font-mono text-[10px] font-semibold uppercase tracking-wider",
+                              isActive
+                                ? "text-primary"
+                                : "text-muted-foreground",
+                            )}
+                          >
+                            <Icon className="h-3 w-3" />
+                            {step.number} · {step.title}
+                          </span>
+                        </div>
+
+                        <div className="space-y-0.5">
+                          <p className="font-mono text-xs font-semibold text-foreground">
+                            {step.command}
+                          </p>
+                          <p className="text-[11px] leading-snug text-muted-foreground">
+                            {step.subtitle}
+                          </p>
+                        </div>
+                      </button>
+
+                      {index < flowSteps.length - 1 && (
+                        <div className="hidden items-center text-muted-foreground/45 lg:flex">
+                          <ChevronRight className="h-3.5 w-3.5 shrink-0" />
+                        </div>
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
+            </CardContent>
+          </Card>
 
           <div className="space-y-4 lg:grid lg:grid-cols-[280px_1fr] lg:gap-5 lg:space-y-0">
             {/* Mobile Custom File Picker */}
