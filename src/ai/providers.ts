@@ -260,14 +260,14 @@ export async function discoverProviderModels(
 
 /**
  * Returns true when an error means the requested model ID is retired,
- * unavailable to new users, or unsupported — safe to retry with the next
- * active model for the same key.
+ * unavailable to new users, unsupported, OR temporarily overloaded/503 —
+ * safe to fail over immediately to the next active model for the same key.
  */
 export function isModelAvailabilityError(error: unknown): boolean {
   const message =
     error instanceof Error ? error.message.toLowerCase() : String(error).toLowerCase();
 
-  // Never treat invalid API keys or rate limits as model-availability errors
+  // Never treat invalid API keys or hard account quota limits as model-switch errors
   if (
     message.includes("401") ||
     message.includes("api key") ||
@@ -287,7 +287,12 @@ export function isModelAvailabilityError(error: unknown): boolean {
     message.includes("does not exist") ||
     message.includes("is not supported") ||
     message.includes("deprecated") ||
-    message.includes("not available to new users")
+    message.includes("not available to new users") ||
+    message.includes("high demand") ||
+    message.includes("overloaded") ||
+    message.includes("503") ||
+    message.includes("service unavailable") ||
+    message.includes("temporarily unavailable")
   );
 }
 
@@ -368,6 +373,15 @@ export function sanitizeAiError(error: unknown, rawApiKey?: string): string {
     lower.includes("resource_exhausted")
   ) {
     return "Your API provider rate limit or free-tier quota was reached. Wait a minute and try again, or switch providers.";
+  }
+
+  if (
+    lower.includes("high demand") ||
+    lower.includes("overloaded") ||
+    lower.includes("503") ||
+    lower.includes("service unavailable")
+  ) {
+    return "The AI provider is experiencing a brief traffic spike across its models. Tap Continue again in a few seconds—or switch to another provider.";
   }
 
   if (lower.includes("model") && lower.includes("not found")) {

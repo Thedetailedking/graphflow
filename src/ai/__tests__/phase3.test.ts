@@ -386,6 +386,13 @@ describe("Phase 3 — Stateless BYOK AI Pipeline", () => {
       ),
     ).toBe(true);
     expect(
+      isModelAvailabilityError(
+        new Error(
+          "Failed after 3 attempts. Last error: This model is currently experiencing high demand. Spikes in demand are usually temporary.",
+        ),
+      ),
+    ).toBe(true);
+    expect(
       isModelAvailabilityError(new Error("401 Invalid API key")),
     ).toBe(false);
     expect(

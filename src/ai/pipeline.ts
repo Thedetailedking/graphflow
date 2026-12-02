@@ -169,6 +169,7 @@ export async function analyzeSpecification(params: {
       system,
       prompt,
       temperature: 0.2,
+      maxRetries: 1,
     }),
   );
 
@@ -204,6 +205,7 @@ export async function generateProjectBlueprint(params: {
       system,
       prompt,
       temperature: 0.2,
+      maxRetries: 1,
     }),
   );
 
@@ -236,6 +238,7 @@ export async function tweakProjectBlueprint(params: {
       system,
       prompt,
       temperature: 0.2,
+      maxRetries: 1,
     }),
   );
 
