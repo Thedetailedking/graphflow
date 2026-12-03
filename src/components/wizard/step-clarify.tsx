@@ -10,7 +10,6 @@ import {
   ChevronUp,
   Loader2,
   MessageSquarePlus,
-  Plus,
   Sparkles,
   Zap,
 } from "lucide-react";
@@ -19,7 +18,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { cn } from "@/lib/utils";
-import type { ClarificationSelections } from "./types";
+import { CUSTOM_OPTION_ID, type ClarificationSelections } from "./types";
 
 interface StepClarifyProps {
   round: ClarificationRound;
@@ -52,16 +51,12 @@ export function StepClarify({
   const [activeIndex, setActiveIndex] = useState(0);
   const [visitedIndices, setVisitedIndices] = useState<number[]>([0]);
   const [showDetected, setShowDetected] = useState(false);
-  const [customExpandedFor, setCustomExpandedFor] = useState<
-    Record<string, boolean>
-  >({});
 
   // Reset focus state whenever a new clarification round arrives (e.g. Round 1 -> Round 2)
   useEffect(() => {
     setActiveIndex(0);
     setVisitedIndices([0]);
     setShowDetected(false);
-    setCustomExpandedFor({});
   }, [round]);
 
   const safeIndex = total > 0 ? Math.min(activeIndex, total - 1) : 0;
@@ -219,9 +214,7 @@ export function StepClarify({
             const activeOptionId =
               currentSelection?.optionId ?? recommendedOpt.id;
             const customText = currentSelection?.customText ?? "";
-            const isCustomOpen =
-              Boolean(customExpandedFor[currentQuestion.id]) ||
-              customText.length > 0;
+            const isCustomSelected = activeOptionId === CUSTOM_OPTION_ID;
 
             return (
               <Card key={currentQuestion.id} className="bg-card">
@@ -283,40 +276,74 @@ export function StepClarify({
                         </button>
                       );
                     })}
-                  </div>
 
-                  {currentQuestion.allowCustomInput && (
-                    <div className="pt-0.5">
-                      {isCustomOpen ? (
-                        <input
-                          type="text"
-                          value={customText}
-                          onChange={(e) =>
-                            onChangeCustomText(
+                    {currentQuestion.allowCustomInput && (
+                      <div
+                        role="button"
+                        tabIndex={0}
+                        onClick={() =>
+                          onSelectOption(currentQuestion.id, CUSTOM_OPTION_ID)
+                        }
+                        onKeyDown={(e) => {
+                          if (e.key === "Enter" || e.key === " ") {
+                            e.preventDefault();
+                            onSelectOption(
                               currentQuestion.id,
-                              e.target.value,
-                            )
+                              CUSTOM_OPTION_ID,
+                            );
                           }
-                          placeholder="Type your own preference or note…"
-                          className="h-10 w-full rounded-lg border border-input bg-background px-3 text-base text-foreground placeholder:text-muted-foreground/60 focus:border-primary focus:outline-none focus:ring-2 focus:ring-ring sm:h-9 sm:text-xs"
-                        />
-                      ) : (
-                        <button
-                          type="button"
-                          onClick={() =>
-                            setCustomExpandedFor((prev) => ({
-                              ...prev,
-                              [currentQuestion.id]: true,
-                            }))
-                          }
-                          className="inline-flex cursor-pointer items-center gap-1 text-xs font-medium text-muted-foreground transition-colors hover:text-foreground"
-                        >
-                          <Plus className="h-3.5 w-3.5" />
-                          <span>Add custom note</span>
-                        </button>
-                      )}
-                    </div>
-                  )}
+                        }}
+                        className={cn(
+                          "interactive-card flex cursor-pointer flex-col justify-between rounded-xl border border-dashed border-border bg-background/70 p-3.5 text-left sm:col-span-2",
+                          isCustomSelected &&
+                            "interactive-card-selected border-solid",
+                        )}
+                      >
+                        <div className="space-y-2">
+                          <div className="flex items-start justify-between gap-2">
+                            <div className="space-y-0.5">
+                              <span className="text-xs font-semibold text-foreground sm:text-sm">
+                                Other / My own choice
+                              </span>
+                              <p className="text-xs leading-relaxed text-muted-foreground">
+                                Use a tool or approach not listed above (e.g.
+                                Convex, Firebase, custom setup).
+                              </p>
+                            </div>
+                            <span
+                              className={cn(
+                                "mt-0.5 flex h-4 w-4 shrink-0 items-center justify-center rounded-full border transition-colors",
+                                isCustomSelected
+                                  ? "border-primary bg-primary text-primary-foreground"
+                                  : "border-border",
+                              )}
+                            >
+                              {isCustomSelected && (
+                                <Check className="h-2.5 w-2.5" />
+                              )}
+                            </span>
+                          </div>
+
+                          {isCustomSelected && (
+                            <input
+                              type="text"
+                              autoFocus
+                              value={customText}
+                              onClick={(e) => e.stopPropagation()}
+                              onChange={(e) =>
+                                onChangeCustomText(
+                                  currentQuestion.id,
+                                  e.target.value,
+                                )
+                              }
+                              placeholder="Type your choice (e.g. Convex, Firebase, Resend)…"
+                              className="h-10 w-full rounded-lg border border-input bg-background px-3 text-base text-foreground placeholder:text-muted-foreground/60 focus:border-primary focus:outline-none focus:ring-2 focus:ring-ring sm:h-9 sm:text-xs"
+                            />
+                          )}
+                        </div>
+                      </div>
+                    )}
+                  </div>
                 </CardContent>
               </Card>
             );
@@ -371,12 +398,12 @@ export function StepClarify({
               {canRunRoundTwo && (
                 <Button
                   type="button"
-                  variant="outline"
+                  variant="secondary"
                   disabled={isBusy}
                   onClick={onRunSecondRound}
-                  className="h-11 w-full sm:h-10 sm:w-auto"
+                  className="h-11 w-full border border-primary/40 bg-accent text-accent-foreground hover:bg-accent/80 sm:h-10 sm:w-auto"
                 >
-                  <MessageSquarePlus className="h-4 w-4" />
+                  <MessageSquarePlus className="h-4 w-4 text-primary" />
                   Tailor Follow-Ups (Round 2)
                 </Button>
               )}

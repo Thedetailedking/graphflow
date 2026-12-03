@@ -35,7 +35,10 @@ import {
 } from "@/domain";
 import { SAMPLE_SPECS } from "@/ingest/sample-specs";
 import { StepClarify } from "@/components/wizard/step-clarify";
-import type { ClarificationSelections } from "@/components/wizard/types";
+import {
+  CUSTOM_OPTION_ID,
+  type ClarificationSelections,
+} from "@/components/wizard/types";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
@@ -368,20 +371,30 @@ export function NewProjectClient({
   ): ClarificationAnswer[] {
     return round.questions.map((q) => {
       const recommended = q.options.find((o) => o.recommended) ?? q.options[0]!;
-      const chosen = useRecommendationsOnly
-        ? recommended
-        : (q.options.find((o) => o.id === selections[q.id]?.optionId) ??
-          recommended);
+      const selection = selections[q.id];
       const custom = useRecommendationsOnly
         ? ""
-        : (selections[q.id]?.customText?.trim() ?? "");
+        : (selection?.customText?.trim() ?? "");
+
+      if (!useRecommendationsOnly && selection?.optionId === CUSTOM_OPTION_ID) {
+        return {
+          questionId: q.id,
+          topic: q.topic,
+          question: q.question,
+          selectedOptionLabel: custom || "Custom preference",
+          ...(custom ? { customAnswer: custom } : {}),
+        };
+      }
+
+      const chosen = useRecommendationsOnly
+        ? recommended
+        : (q.options.find((o) => o.id === selection?.optionId) ?? recommended);
 
       return {
         questionId: q.id,
         topic: q.topic,
         question: q.question,
         selectedOptionLabel: chosen.label,
-        ...(custom ? { customAnswer: custom } : {}),
       };
     });
   }
@@ -1509,14 +1522,7 @@ export function NewProjectClient({
             setSelections((prev) => ({
               ...prev,
               [questionId]: {
-                optionId:
-                  prev[questionId]?.optionId ??
-                  clarificationRound.questions
-                    .find((q) => q.id === questionId)
-                    ?.options.find((o) => o.recommended)?.id ??
-                  clarificationRound.questions.find((q) => q.id === questionId)
-                    ?.options[0]?.id ??
-                  "",
+                optionId: CUSTOM_OPTION_ID,
                 customText: text,
               },
             }))

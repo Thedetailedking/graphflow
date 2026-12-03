@@ -62,7 +62,7 @@ export function buildAnalyzeSpecPrompt(params: {
 
   const toneDirective =
     params.builderProfile === "first-time"
-      ? "Write every question, option description, and whyItMatters sentence in warm, plain everyday English with zero unexplained technical jargon."
+      ? "Write every question, option label, description, and whyItMatters sentence in warm, plain everyday English with zero unexplained jargon or acronyms (NEVER use raw acronyms like BaaS, ORM, SSR, RLS, or CDN without plain-English explanation)."
       : params.builderProfile === "intermediate"
         ? "Write clear plain-English explanations paired with standard engineering terms and practical trade-offs."
         : "Be concise and high-signal; focus strictly on unresolved architectural, scope, or edge-case trade-offs.";
