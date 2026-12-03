@@ -4,6 +4,7 @@ import { cache } from "react";
 import { z } from "zod";
 import {
   aiProviderIdSchema,
+  customBaseUrlSchema,
   type AiProviderId,
   type ByokCredentials,
 } from "@/ai/providers";
@@ -22,12 +23,14 @@ export const credentialInputSchema = z.union([
     provider: aiProviderIdSchema,
     useSavedKey: z.literal(true),
     model: z.string().trim().min(1).optional(),
+    baseUrl: customBaseUrlSchema.optional(),
   }),
   z.object({
     provider: aiProviderIdSchema,
     useSavedKey: z.literal(false).optional(),
     apiKey: z.string().trim().min(8, "Please enter a valid API key."),
     model: z.string().trim().min(1).optional(),
+    baseUrl: customBaseUrlSchema.optional(),
   }),
 ]);
 
@@ -179,6 +182,7 @@ export async function resolveUserAiCredentials(
       provider: input.provider,
       apiKey,
       model: input.model || row.preferred_model || undefined,
+      baseUrl: input.baseUrl,
     };
   }
 
@@ -186,5 +190,6 @@ export async function resolveUserAiCredentials(
     provider: input.provider,
     apiKey: input.apiKey,
     model: input.model,
+    baseUrl: input.baseUrl,
   };
 }

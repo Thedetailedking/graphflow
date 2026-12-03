@@ -124,9 +124,10 @@ export function NewProjectClient({
   const [sessionApiKey, setSessionApiKey] = useState("");
   const [showKey, setShowKey] = useState(false);
   const [modelOverride, setModelOverride] = useState("");
+  const [baseUrlOverride, setBaseUrlOverride] = useState("");
   const [showModelOverride, setShowModelOverride] = useState(false);
   const [saveKeyToVault, setSaveKeyToVault] = useState(false);
-  const [showGeminiGuide, setShowGeminiGuide] = useState(false);
+  const [showKeyGuide, setShowKeyGuide] = useState(false);
   const [savingSetup, setSavingSetup] = useState(false);
 
   // Step 02 spec, optional design inspiration & uploaded document state
@@ -295,17 +296,19 @@ export function NewProjectClient({
   }
 
   async function resolveCredentialsPayload(): Promise<
-    | { provider: AiProviderId; useSavedKey: true; model?: string }
-    | { provider: AiProviderId; apiKey: string; model?: string }
+    | { provider: AiProviderId; useSavedKey: true; model?: string; baseUrl?: string }
+    | { provider: AiProviderId; apiKey: string; model?: string; baseUrl?: string }
     | null
   > {
     const trimmedModel = modelOverride.trim() || undefined;
+    const trimmedBaseUrl = baseUrlOverride.trim() || undefined;
 
     if (usingVaultKey) {
       return {
         provider,
         useSavedKey: true,
         ...(trimmedModel ? { model: trimmedModel } : {}),
+        ...(trimmedBaseUrl ? { baseUrl: trimmedBaseUrl } : {}),
       };
     }
 
@@ -341,6 +344,7 @@ export function NewProjectClient({
             provider,
             useSavedKey: true,
             ...(trimmedModel ? { model: trimmedModel } : {}),
+            ...(trimmedBaseUrl ? { baseUrl: trimmedBaseUrl } : {}),
           };
         }
       }
@@ -350,6 +354,7 @@ export function NewProjectClient({
       provider,
       apiKey: trimmed,
       ...(trimmedModel ? { model: trimmedModel } : {}),
+      ...(trimmedBaseUrl ? { baseUrl: trimmedBaseUrl } : {}),
     };
   }
 
@@ -797,18 +802,22 @@ export function NewProjectClient({
 
             <Card className="bg-card">
               <CardContent className="space-y-4 p-4 sm:p-5">
-                <div className="grid grid-cols-3 gap-1.5 rounded-xl border border-border bg-background/70 p-1">
+                <div className="flex flex-wrap gap-1.5 rounded-xl border border-border bg-background/70 p-1">
                   {AI_PROVIDER_LIST.map((item) => {
                     const isSelected = provider === item.id;
                     const hasSaved = savedKeys.some(
                       (k) => k.provider === item.id,
                     );
                     const shortName =
-                      item.id === "google"
-                        ? "Gemini"
-                        : item.id === "anthropic"
-                          ? "Claude"
-                          : "OpenAI";
+                      item.id === "groq"
+                        ? "Groq"
+                        : item.id === "openrouter"
+                          ? "OpenRouter"
+                          : item.id === "google"
+                            ? "Gemini"
+                            : item.id === "anthropic"
+                              ? "Claude"
+                              : "OpenAI";
 
                     return (
                       <button
@@ -816,7 +825,7 @@ export function NewProjectClient({
                         type="button"
                         onClick={() => handleSelectProvider(item.id)}
                         className={cn(
-                          "flex min-h-9 cursor-pointer items-center justify-center gap-1.5 rounded-lg px-2 py-1.5 text-xs font-medium transition-colors",
+                          "flex min-h-9 flex-1 basis-[calc(33.333%-0.375rem)] cursor-pointer items-center justify-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-medium transition-colors sm:basis-0",
                           isSelected
                             ? "bg-card font-semibold text-foreground shadow-2xs ring-1 ring-primary/35"
                             : "text-muted-foreground hover:text-foreground",
@@ -883,13 +892,22 @@ export function NewProjectClient({
                     </div>
 
                     {showModelOverride && (
-                      <input
-                        type="text"
-                        value={modelOverride}
-                        onChange={(e) => setModelOverride(e.target.value)}
-                        placeholder="Auto-selected for your key (optional override)"
-                        className="h-10 w-full rounded-lg border border-input bg-background px-3 font-mono text-base text-foreground placeholder:text-muted-foreground/60 focus:border-primary focus:outline-none focus:ring-2 focus:ring-ring sm:text-xs"
-                      />
+                      <div className="space-y-2 rounded-lg border border-border bg-background/60 p-3">
+                        <input
+                          type="text"
+                          value={modelOverride}
+                          onChange={(e) => setModelOverride(e.target.value)}
+                          placeholder="Custom model ID (optional — auto-selected by default)"
+                          className="h-9 w-full rounded-lg border border-input bg-background px-3 font-mono text-base text-foreground placeholder:text-muted-foreground/60 focus:border-primary focus:outline-none focus:ring-2 focus:ring-ring sm:text-xs"
+                        />
+                        <input
+                          type="url"
+                          value={baseUrlOverride}
+                          onChange={(e) => setBaseUrlOverride(e.target.value)}
+                          placeholder="Custom OpenAI-compatible URL (optional — e.g. FreeLLMAPI / Ollama)"
+                          className="h-9 w-full rounded-lg border border-input bg-background px-3 font-mono text-base text-foreground placeholder:text-muted-foreground/60 focus:border-primary focus:outline-none focus:ring-2 focus:ring-ring sm:text-xs"
+                        />
+                      </div>
                     )}
 
                     <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
@@ -930,7 +948,7 @@ export function NewProjectClient({
                           }
                           className="cursor-pointer text-muted-foreground hover:text-foreground"
                         >
-                          {showModelOverride ? "Hide model" : "Custom model"}
+                          {showModelOverride ? "Hide advanced" : "Advanced"}
                         </button>
                       </div>
                     </div>
@@ -943,20 +961,20 @@ export function NewProjectClient({
                         rel="noreferrer"
                         className="inline-flex items-center gap-1 font-medium text-primary hover:underline"
                       >
-                        {provider === "google"
-                          ? "Get a free Gemini key (no card)"
+                        {providerMeta.featuredForBeginners
+                          ? `Get a free ${providerMeta.name} key (no card)`
                           : `Get ${providerMeta.name} API key`}
                         <ExternalLink className="h-3 w-3" />
                       </a>
 
-                      {provider === "google" && (
+                      {providerMeta.featuredForBeginners && (
                         <button
                           type="button"
-                          onClick={() => setShowGeminiGuide((prev) => !prev)}
+                          onClick={() => setShowKeyGuide((prev) => !prev)}
                           className="inline-flex cursor-pointer items-center gap-1 text-muted-foreground hover:text-foreground"
                         >
-                          <span>{showGeminiGuide ? "Hide steps" : "How?"}</span>
-                          {showGeminiGuide ? (
+                          <span>{showKeyGuide ? "Hide steps" : "How?"}</span>
+                          {showKeyGuide ? (
                             <ChevronUp className="h-3.5 w-3.5" />
                           ) : (
                             <ChevronDown className="h-3.5 w-3.5" />
@@ -965,16 +983,42 @@ export function NewProjectClient({
                       )}
                     </div>
 
-                    {provider === "google" && showGeminiGuide && (
+                    {providerMeta.featuredForBeginners && showKeyGuide && (
                       <ol className="space-y-1.5 rounded-lg border border-border bg-background/70 p-3 text-xs text-muted-foreground">
-                        <li>
-                          1. Sign in to Google AI Studio via the link above.
-                        </li>
-                        <li>
-                          2. Tap <strong className="text-foreground">Create API key</strong> and copy the{" "}
-                          <code className="font-mono text-foreground">AIza…</code> key.
-                        </li>
-                        <li>3. Paste it into the box above.</li>
+                        {provider === "groq" ? (
+                          <>
+                            <li>
+                              1. Sign in at Groq Console via the link above (Google or GitHub).
+                            </li>
+                            <li>
+                              2. Tap <strong className="text-foreground">Create API Key</strong> and copy the{" "}
+                              <code className="font-mono text-foreground">gsk_…</code> key.
+                            </li>
+                            <li>3. Paste it above—free tier runs in 1–2 seconds with no card.</li>
+                          </>
+                        ) : provider === "openrouter" ? (
+                          <>
+                            <li>
+                              1. Sign in at OpenRouter via the link above.
+                            </li>
+                            <li>
+                              2. Tap <strong className="text-foreground">Create Key</strong> and copy the{" "}
+                              <code className="font-mono text-foreground">sk-or-v1-…</code> key.
+                            </li>
+                            <li>3. Paste it above—automatically routes across free cloud models.</li>
+                          </>
+                        ) : (
+                          <>
+                            <li>
+                              1. Sign in to Google AI Studio via the link above.
+                            </li>
+                            <li>
+                              2. Tap <strong className="text-foreground">Create API key</strong> and copy the{" "}
+                              <code className="font-mono text-foreground">AIza…</code> key.
+                            </li>
+                            <li>3. Paste it into the box above.</li>
+                          </>
+                        )}
                       </ol>
                     )}
                   </div>

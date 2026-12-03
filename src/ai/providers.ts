@@ -4,7 +4,13 @@ import { createOpenAI } from "@ai-sdk/openai";
 import type { LanguageModelV1 } from "ai";
 import { z } from "zod";
 
-export const AI_PROVIDER_IDS = ["google", "openai", "anthropic"] as const;
+export const AI_PROVIDER_IDS = [
+  "groq",
+  "openrouter",
+  "google",
+  "openai",
+  "anthropic",
+] as const;
 export const aiProviderIdSchema = z.enum(AI_PROVIDER_IDS);
 export type AiProviderId = z.infer<typeof aiProviderIdSchema>;
 
@@ -19,6 +25,26 @@ export interface AiProviderConfig {
 }
 
 export const AI_PROVIDERS: Record<AiProviderId, AiProviderConfig> = {
+  groq: {
+    id: "groq",
+    name: "Groq",
+    featuredForBeginners: true,
+    defaultModel: "llama-3.3-70b-versatile",
+    keyPrefixHint: "gsk_...",
+    docsUrl: "https://console.groq.com/keys",
+    summary:
+      "Free API key in 20 seconds (no credit card). Ultra-fast 1-2s responses with automatic model failover.",
+  },
+  openrouter: {
+    id: "openrouter",
+    name: "OpenRouter",
+    featuredForBeginners: true,
+    defaultModel: "openrouter/free",
+    keyPrefixHint: "sk-or-v1-...",
+    docsUrl: "https://openrouter.ai/keys",
+    summary:
+      "Free API key (no credit card) with automatic routing across dozens of free cloud models.",
+  },
   google: {
     id: "google",
     name: "Google Gemini",
@@ -55,6 +81,18 @@ export const FALLBACK_MODELS_BY_PROVIDER: Record<
   AiProviderId,
   readonly string[]
 > = {
+  groq: [
+    "llama-3.3-70b-versatile",
+    "meta-llama/llama-4-scout-17b-16e-instruct",
+    "qwen/qwen3-32b",
+    "llama-3.1-8b-instant",
+  ],
+  openrouter: [
+    "openrouter/free",
+    "meta-llama/llama-3.3-70b-instruct:free",
+    "qwen/qwen3-235b-a22b:free",
+    "google/gemma-3-27b-it:free",
+  ],
   google: [
     "gemini-2.5-flash",
     "gemini-2.5-flash-lite",
@@ -77,12 +115,22 @@ export interface ByokCredentials {
   provider: AiProviderId;
   apiKey: string;
   model?: string;
+  baseUrl?: string;
 }
+
+export const customBaseUrlSchema = z
+  .string()
+  .trim()
+  .refine(
+    (val) => /^https?:\/\/.+/i.test(val),
+    "Custom endpoint URL must start with http:// or https://",
+  );
 
 export const byokCredentialsSchema = z.object({
   provider: aiProviderIdSchema,
   apiKey: z.string().trim().min(8, "Please enter a valid API key."),
   model: z.string().trim().min(1).optional(),
+  baseUrl: customBaseUrlSchema.optional(),
 });
 
 /**
@@ -90,10 +138,43 @@ export const byokCredentialsSchema = z.object({
  * Keys are never read from server environment variables, never stored, and never logged.
  */
 export function createByokModel(credentials: ByokCredentials): LanguageModelV1 {
-  const { provider, apiKey, model } = byokCredentialsSchema.parse(credentials);
+  const { provider, apiKey, model, baseUrl } =
+    byokCredentialsSchema.parse(credentials);
   const resolvedModel = model ?? AI_PROVIDERS[provider].defaultModel;
 
+  if (baseUrl) {
+    // WHY: Custom OpenAI-compatible gateways (e.g. self-hosted FreeLLMAPI, Ollama, Cerebras)
+    // do not universally support OpenAI's strict json_schema grammar mode. Using compatibility: "compatible"
+    // + structuredOutputs: false uses standard JSON object mode + our self-healing Zod normalizers.
+    const custom = createOpenAI({
+      apiKey,
+      baseURL: baseUrl.replace(/\/$/, ""),
+      compatibility: "compatible",
+    });
+    return custom(resolvedModel, { structuredOutputs: false });
+  }
+
   switch (provider) {
+    case "groq": {
+      const groq = createOpenAI({
+        apiKey,
+        baseURL: "https://api.groq.com/openai/v1",
+        compatibility: "compatible",
+      });
+      return groq(resolvedModel, { structuredOutputs: false });
+    }
+    case "openrouter": {
+      const openrouter = createOpenAI({
+        apiKey,
+        baseURL: "https://openrouter.ai/api/v1",
+        compatibility: "compatible",
+        headers: {
+          "HTTP-Referer": "https://graphflow-lake.vercel.app",
+          "X-Title": "GraphFlow",
+        },
+      });
+      return openrouter(resolvedModel, { structuredOutputs: false });
+    }
     case "google": {
       const google = createGoogleGenerativeAI({ apiKey });
       // WHY: Disable Gemini's server-side OpenAPI responseSchema finite-state compiler.
@@ -134,6 +215,56 @@ export function rankDiscoveredModels(
     .filter(Boolean);
 
   const unique = Array.from(new Set(normalized));
+
+  if (provider === "groq") {
+    const excluded =
+      /whisper|guard|tts|playai|orpheus|safeguard|prompt-guard|compound-beta|allam/i;
+    return unique
+      .filter((id) => !excluded.test(id))
+      .sort((a, b) => {
+        const score = (m: string) => {
+          const lower = m.toLowerCase();
+          if (lower === "llama-3.3-70b-versatile") return 1000;
+          if (lower.includes("llama-4-scout")) return 920;
+          if (lower.includes("llama-4-maverick")) return 900;
+          if (lower.includes("qwen3-32b") || lower.includes("qwen-qwq")) return 860;
+          if (lower === "llama-3.1-8b-instant") return 820;
+          let s = parseVersionScore(lower) * 10;
+          if (lower.includes("70b")) s += 150;
+          else if (lower.includes("32b") || lower.includes("27b")) s += 110;
+          else if (lower.includes("instant") || lower.includes("versatile")) s += 80;
+          if (lower.includes("llama")) s += 60;
+          else if (lower.includes("qwen") || lower.includes("deepseek")) s += 40;
+          return s;
+        };
+        return score(b) - score(a);
+      });
+  }
+
+  if (provider === "openrouter") {
+    const excluded =
+      /embed|image|audio|tts|whisper|guard|moderation|vl-|vision-only/i;
+    const eligible = unique.filter(
+      (id) =>
+        (id === "openrouter/free" || id.endsWith(":free")) &&
+        !excluded.test(id),
+    );
+    return eligible.sort((a, b) => {
+      const score = (m: string) => {
+        const lower = m.toLowerCase();
+        if (lower === "openrouter/free") return 1000;
+        let s = parseVersionScore(lower) * 10;
+        if (lower.includes("llama-3.3-70b")) s += 200;
+        else if (lower.includes("qwen3") || lower.includes("qwen-2.5")) s += 170;
+        else if (lower.includes("deepseek")) s += 150;
+        else if (lower.includes("gemma-3-27b")) s += 130;
+        else if (lower.includes("mistral")) s += 100;
+        if (lower.includes("instruct")) s += 20;
+        return s;
+      };
+      return score(b) - score(a);
+    });
+  }
 
   if (provider === "google") {
     const excluded =
@@ -197,11 +328,58 @@ export function rankDiscoveredModels(
 export async function discoverProviderModels(
   provider: AiProviderId,
   apiKey: string,
+  baseUrl?: string,
 ): Promise<string[]> {
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), 3500);
 
   try {
+    if (baseUrl) {
+      const res = await fetch(`${baseUrl.replace(/\/$/, "")}/models`, {
+        headers: { Authorization: `Bearer ${apiKey}` },
+        signal: controller.signal,
+        cache: "no-store",
+      });
+      if (!res.ok) return [];
+      const data = (await res.json()) as { data?: { id?: string }[] };
+      return Array.from(
+        new Set(
+          (data.data ?? [])
+            .map((m) => (m.id ?? "").trim())
+            .filter(Boolean),
+        ),
+      );
+    }
+
+    if (provider === "groq") {
+      const res = await fetch("https://api.groq.com/openai/v1/models", {
+        headers: { Authorization: `Bearer ${apiKey}` },
+        signal: controller.signal,
+        cache: "no-store",
+      });
+      if (!res.ok) return [];
+      const data = (await res.json()) as { data?: { id?: string }[] };
+      return rankDiscoveredModels(
+        "groq",
+        (data.data ?? []).map((m) => m.id ?? ""),
+      );
+    }
+
+    if (provider === "openrouter") {
+      const res = await fetch("https://openrouter.ai/api/v1/models", {
+        headers: { Authorization: `Bearer ${apiKey}` },
+        signal: controller.signal,
+        cache: "no-store",
+      });
+      if (!res.ok) return ["openrouter/free"];
+      const data = (await res.json()) as { data?: { id?: string }[] };
+      const ranked = rankDiscoveredModels(
+        "openrouter",
+        ["openrouter/free", ...(data.data ?? []).map((m) => m.id ?? "")],
+      );
+      return ranked.length > 0 ? ranked : ["openrouter/free"];
+    }
+
     if (provider === "google") {
       const res = await fetch(
         `https://generativelanguage.googleapis.com/v1beta/models?key=${encodeURIComponent(apiKey)}`,
@@ -336,6 +514,7 @@ export async function runWithAutoModelFallback<T>(
   const discovered = await discoverProviderModels(
     parsed.provider,
     parsed.apiKey,
+    parsed.baseUrl,
   );
 
   const maxCandidates = options?.maxCandidates ?? 3;
@@ -344,12 +523,16 @@ export async function runWithAutoModelFallback<T>(
     options?.firstAttemptTimeoutMs ?? options?.attemptTimeoutMs ?? 36_000;
   const fallbackAttemptTimeoutMs = options?.attemptTimeoutMs ?? 18_000;
 
+  const fallbackList = parsed.baseUrl
+    ? ["auto", ...FALLBACK_MODELS_BY_PROVIDER[parsed.provider]]
+    : FALLBACK_MODELS_BY_PROVIDER[parsed.provider];
+
   const orderedCandidates = Array.from(
     new Set(
       [
         ...(parsed.model ? [parsed.model] : []),
         ...discovered,
-        ...FALLBACK_MODELS_BY_PROVIDER[parsed.provider],
+        ...fallbackList,
       ].filter(Boolean),
     ),
   ).slice(0, maxCandidates);

@@ -48,7 +48,7 @@ export default async function ProjectDetailPage({
       initialBundle={bundle}
       initialValidation={validation}
       savedKeys={savedKeys}
-      defaultProvider={session.profile?.preferred_provider ?? "google"}
+      defaultProvider={session.profile?.preferred_provider ?? "groq"}
     />
   );
 }

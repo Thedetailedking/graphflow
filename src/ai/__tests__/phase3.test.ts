@@ -4,6 +4,7 @@ import JSZip from "jszip";
 import { describe, expect, it } from "vitest";
 import {
   analyzeSpecification,
+  createByokModel,
   generateProjectBlueprint,
   isModelAvailabilityError,
   normalizeBlueprint,
@@ -462,5 +463,49 @@ describe("Phase 3 — Stateless BYOK AI Pipeline", () => {
     expect(
       healedBlueprint.workflowConfig.companionSkills.map((s) => s.id),
     ).toEqual(expect.arrayContaining(["graphify", "ponytail"]));
+  });
+
+  it("ranks Groq and OpenRouter free models and instantiates Groq, OpenRouter, and custom baseUrl models", () => {
+    const groqRanked = rankDiscoveredModels("groq", [
+      "whisper-large-v3",
+      "llama-guard-3-8b",
+      "llama-3.1-8b-instant",
+      "qwen/qwen3-32b",
+      "llama-3.3-70b-versatile",
+      "meta-llama/llama-4-scout-17b-16e-instruct",
+    ]);
+    expect(groqRanked[0]).toBe("llama-3.3-70b-versatile");
+    expect(groqRanked).not.toContain("whisper-large-v3");
+    expect(groqRanked).not.toContain("llama-guard-3-8b");
+
+    const openRouterRanked = rankDiscoveredModels("openrouter", [
+      "openai/gpt-4.1",
+      "meta-llama/llama-3.3-70b-instruct:free",
+      "openrouter/free",
+      "google/gemma-3-27b-it:free",
+    ]);
+    expect(openRouterRanked[0]).toBe("openrouter/free");
+    expect(openRouterRanked).toContain("meta-llama/llama-3.3-70b-instruct:free");
+    expect(openRouterRanked).not.toContain("openai/gpt-4.1");
+
+    const groqModel = createByokModel({
+      provider: "groq",
+      apiKey: "gsk_test_1234567890",
+    });
+    expect(groqModel.modelId).toBe("llama-3.3-70b-versatile");
+
+    const openRouterModel = createByokModel({
+      provider: "openrouter",
+      apiKey: "sk-or-v1-test_1234567890",
+    });
+    expect(openRouterModel.modelId).toBe("openrouter/free");
+
+    const customGatewayModel = createByokModel({
+      provider: "groq",
+      apiKey: "sk-freellmapi-1234567890",
+      model: "auto",
+      baseUrl: "http://localhost:3001/v1",
+    });
+    expect(customGatewayModel.modelId).toBe("auto");
   });
 });

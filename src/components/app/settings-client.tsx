@@ -14,6 +14,7 @@ import {
   User,
 } from "lucide-react";
 import {
+  AI_PROVIDER_IDS,
   AI_PROVIDER_LIST,
   type AiProviderId,
 } from "@/ai/providers";
@@ -68,22 +69,22 @@ export function SettingsClient({
   // Encrypted Vault state
   const [savedKeys, setSavedKeys] =
     useState<SavedApiKeySummary[]>(initialSavedKeys);
-  const [keyDrafts, setKeyDrafts] = useState<Record<AiProviderId, string>>({
-    google: "",
-    openai: "",
-    anthropic: "",
-  });
-  const [modelDrafts, setModelDrafts] = useState<Record<AiProviderId, string>>({
-    google:
-      initialSavedKeys.find((k) => k.provider === "google")?.preferredModel ??
-      "",
-    openai:
-      initialSavedKeys.find((k) => k.provider === "openai")?.preferredModel ??
-      "",
-    anthropic:
-      initialSavedKeys.find((k) => k.provider === "anthropic")
-        ?.preferredModel ?? "",
-  });
+  const [keyDrafts, setKeyDrafts] = useState<Record<AiProviderId, string>>(
+    () =>
+      Object.fromEntries(AI_PROVIDER_IDS.map((id) => [id, ""])) as Record<
+        AiProviderId,
+        string
+      >,
+  );
+  const [modelDrafts, setModelDrafts] = useState<Record<AiProviderId, string>>(
+    () =>
+      Object.fromEntries(
+        AI_PROVIDER_IDS.map((id) => [
+          id,
+          initialSavedKeys.find((k) => k.provider === id)?.preferredModel ?? "",
+        ]),
+      ) as Record<AiProviderId, string>,
+  );
   const [vaultBusy, setVaultBusy] = useState<AiProviderId | null>(null);
   const [vaultNotice, setVaultNotice] = useState<string | null>(null);
   const [vaultError, setVaultError] = useState<string | null>(null);

@@ -28,7 +28,7 @@ export default async function NewProjectPage() {
       defaultAgentTargets={
         session.profile?.default_agent_targets ?? ["t3-code", "codex"]
       }
-      defaultProvider={session.profile?.preferred_provider ?? "google"}
+      defaultProvider={session.profile?.preferred_provider ?? "groq"}
       initialSavedKeys={savedKeys}
     />
   );

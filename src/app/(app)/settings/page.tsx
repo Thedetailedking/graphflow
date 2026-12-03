@@ -24,7 +24,7 @@ export default async function SettingsPage() {
           "t3-code",
           "codex",
         ],
-        preferredProvider: session.profile?.preferred_provider ?? "google",
+        preferredProvider: session.profile?.preferred_provider ?? "groq",
       }}
       initialSavedKeys={savedKeys}
     />
