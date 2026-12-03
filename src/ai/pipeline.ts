@@ -376,6 +376,11 @@ function normalizePhaseVerificationGate(
     rewriteJsCmd("typecheck");
   }
 
+  // Strip long-running dev server commands from `&&` verification chains so a gate never hangs
+  gate = gate
+    .replace(/\b(?:pnpm|npm\s+run|yarn|bun\s+run)\s+dev\s*&&\s*/gi, "")
+    .replace(/\s*&&\s*(?:pnpm|npm\s+run|yarn|bun\s+run)\s+dev\b/gi, "");
+
   // Ensure every phase verification gate cites at least one executable CLI command
   // (never a manual-only QA sign-off with zero automated check).
   const hasExecutableCommand =
@@ -1324,7 +1329,7 @@ async function generateValidatedJson<T>(
     {
       firstAttemptTimeoutMs: params.firstAttemptTimeoutMs,
       maxTotalBudgetMs: 54_000,
-      maxCandidates: 4,
+      maxCandidates: 6,
     },
   );
 }

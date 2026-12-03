@@ -456,10 +456,12 @@ export function isModelAvailabilityError(error: unknown): boolean {
   const message =
     error instanceof Error ? error.message.toLowerCase() : String(error).toLowerCase();
 
-  // Per-model request/TPM/context-length limits are safe to fail over to a higher-capacity model
+  // Per-model request/TPM/context-length/rate limits are safe to fail over to another active model
   if (
     message.includes("request too large") ||
     message.includes("tokens per minute") ||
+    message.includes("rate_limit_exceeded") ||
+    message.includes("rate limit") ||
     message.includes("413") ||
     message.includes("context_length_exceeded") ||
     message.includes("maximum context length") ||
@@ -469,13 +471,12 @@ export function isModelAvailabilityError(error: unknown): boolean {
     return true;
   }
 
-  // Never treat invalid API keys or hard account quota limits as model-switch errors
+  // Never treat invalid API keys or hard account quota exhaustion as model-switch errors
   if (
     message.includes("401") ||
     message.includes("api key") ||
     message.includes("invalid_api_key") ||
     message.includes("unauthorized") ||
-    message.includes("429") ||
     message.includes("quota") ||
     message.includes("resource_exhausted")
   ) {
@@ -550,15 +551,21 @@ export async function runWithAutoModelFallback<T>(
     parsed.baseUrl,
   );
 
-  const maxCandidates = options?.maxCandidates ?? 3;
+  const maxCandidates = options?.maxCandidates ?? 6;
   const maxTotalBudgetMs = options?.maxTotalBudgetMs ?? 54_000;
   const firstAttemptTimeoutMs =
     options?.firstAttemptTimeoutMs ?? options?.attemptTimeoutMs ?? 36_000;
   const fallbackAttemptTimeoutMs = options?.attemptTimeoutMs ?? 18_000;
 
-  const fallbackList = parsed.baseUrl
-    ? ["auto", ...FALLBACK_MODELS_BY_PROVIDER[parsed.provider]]
-    : FALLBACK_MODELS_BY_PROVIDER[parsed.provider];
+  // WHY: When the provider's live `/models` endpoint returned active models for this key,
+  // trust that list instead of appending hardcoded fallback IDs (which can be retired or
+  // restricted on the user's project and throw misleading 404 model_not_found errors).
+  const fallbackList =
+    discovered.length > 0
+      ? []
+      : parsed.baseUrl
+        ? ["auto", ...FALLBACK_MODELS_BY_PROVIDER[parsed.provider]]
+        : FALLBACK_MODELS_BY_PROVIDER[parsed.provider];
 
   const orderedCandidates = Array.from(
     new Set(

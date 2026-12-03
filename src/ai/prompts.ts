@@ -26,8 +26,46 @@ function formatStackPresetsReference(): string {
     .join("\n");
 }
 
-function formatCanonicalPresetPackagesAndCommands(): string {
-  return STACK_PRESET_LIST.filter((p) => p.id !== "custom")
+function formatCanonicalPresetPackagesAndCommands(hintText?: string): string {
+  const presets = STACK_PRESET_LIST.filter((p) => p.id !== "custom");
+  const lower = (hintText ?? "").toLowerCase();
+
+  // Select only the 1-2 relevant presets matching the user's spec/answers so we stay
+  // well under tight free-tier per-request TPM limits (e.g., Groq 8K TPM) while still
+  // grounding exact package names and commands.
+  const matched = lower
+    ? presets.filter((p) => {
+        if (p.id === "nextjs-insforge") return lower.includes("insforge");
+        if (p.id === "nextjs-supabase") {
+          return (
+            lower.includes("supabase") ||
+            (lower.includes("next") && !lower.includes("insforge"))
+          );
+        }
+        if (p.id === "expo-supabase") {
+          return lower.includes("expo") || lower.includes("react native");
+        }
+        if (p.id === "tauri-desktop") {
+          return lower.includes("tauri") || lower.includes("desktop");
+        }
+        if (p.id === "node-cli") {
+          return /\bcli\b|command[- ]line/.test(lower);
+        }
+        if (p.id === "python-fastapi") {
+          return lower.includes("python") || lower.includes("fastapi");
+        }
+        if (p.id === "go-api") {
+          return /\bgolang\b|\bpgx\b|\bgo\s+(?:api|backend|service|server)\b/.test(
+            lower,
+          );
+        }
+        return false;
+      })
+    : [];
+
+  const chosen = matched.length > 0 ? matched.slice(0, 2) : presets.slice(0, 2);
+
+  return chosen
     .map((p) => {
       const pkgs = p.defaultPackages
         .map((pkg) =>
@@ -37,7 +75,7 @@ function formatCanonicalPresetPackagesAndCommands(): string {
         )
         .join(", ");
       const cmds = p.verificationCommands;
-      return `- ${p.id} (surface=${p.surface}, hasUi=${p.hasUi}): packages=[${pkgs}] | commands={install: "${cmds.install}", dev: "${cmds.dev}", typecheck: ${cmds.typecheck ? `"${cmds.typecheck}"` : "null"}, lint: ${cmds.lint ? `"${cmds.lint}"` : "null"}, test: "${cmds.test}", build: "${cmds.build}"}`;
+      return `- ${p.id} (surface=${p.surface}, hasUi=${p.hasUi}): packages=[${pkgs}] | cmds: install="${cmds.install}", dev="${cmds.dev}", typecheck=${cmds.typecheck ? `"${cmds.typecheck}"` : "null"}, lint=${cmds.lint ? `"${cmds.lint}"` : "null"}, test="${cmds.test}", build="${cmds.build}"`;
     })
     .join("\n");
 }
@@ -184,7 +222,7 @@ Strict consistency & ecosystem accuracy rules:
    - Use accurate ecosystem tools: e.g., Convex uses Vitest + \`convex-test\` (never Jest) and native \`convex/crons.ts\` scheduled jobs; n8n workflows run scheduling and SMTP/HTTP nodes natively inside \`n8n/*.json\` (do not add \`nodemailer\` to Next.js unless Next.js itself sends email directly).
 
 Canonical Stack Presets, Verified Packages & Commands Reference:
-${formatCanonicalPresetPackagesAndCommands()}
+${formatCanonicalPresetPackagesAndCommands(`${params.specText}\n${formatAnswers(params.clarificationAnswers)}`)}
 6. Architecture & Verifiability depth:
    - Populate architecture.architecturalStyle, architecture.folderStructure tailored to the framework, and architecture.workspaceAndAuthModel explicitly addressing role/tenant/workspace scope.
    - Populate externalIntegrations with explicit project-owned adapterBoundary paths whenever billing, email, SMS, storage, automation engines, or AI providers are involved.
@@ -244,7 +282,7 @@ For example:
 - Use ONLY real, verified package names from the Canonical Preset Reference below and keep buildPlan.phases[*].verificationGate aligned with codeStandards.verificationCommands.
 
 Canonical Stack Presets, Verified Packages & Commands Reference:
-${formatCanonicalPresetPackagesAndCommands()}`;
+${formatCanonicalPresetPackagesAndCommands(`${leanBlueprint.stack.presetId} ${leanBlueprint.stack.framework} ${leanBlueprint.stack.database} ${params.tweakRequest}`)}`;
 
   const prompt = `Current ProjectBlueprint JSON:
 ${JSON.stringify(leanBlueprint, null, 2)}
