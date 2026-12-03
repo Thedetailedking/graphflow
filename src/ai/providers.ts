@@ -252,7 +252,7 @@ export function rankDiscoveredModels(
 
   if (provider === "openrouter") {
     const excluded =
-      /embed|image|audio|tts|whisper|guard|moderation|vl-|vision-only/i;
+      /embed|image|audio|tts|whisper|guard|moderation|vl-|vision-only|deepresearch/i;
     const eligible = unique.filter(
       (id) =>
         (id === "openrouter/free" || id.endsWith(":free")) &&
@@ -261,14 +261,24 @@ export function rankDiscoveredModels(
     return eligible.sort((a, b) => {
       const score = (m: string) => {
         const lower = m.toLowerCase();
-        if (lower === "openrouter/free") return 1000;
+        // Demote slow reasoning/thinking models & random openrouter/free roulette so
+        // fast, deterministic instruct models respond well inside serverless timeouts.
+        if (lower === "openrouter/free") return 420;
+        if (
+          /r1|thinking|reasoner|qwq|nemotron|flint|235b|671b|405b/i.test(lower)
+        ) {
+          return 180;
+        }
         let s = parseVersionScore(lower) * 10;
-        if (lower.includes("llama-3.3-70b")) s += 200;
-        else if (lower.includes("qwen3") || lower.includes("qwen-2.5")) s += 170;
-        else if (lower.includes("deepseek")) s += 150;
-        else if (lower.includes("gemma-3-27b")) s += 130;
-        else if (lower.includes("mistral")) s += 100;
-        if (lower.includes("instruct")) s += 20;
+        if (lower.includes("llama-3.3-70b")) s += 450;
+        else if (lower.includes("llama-4-scout") || lower.includes("llama-4-maverick")) s += 430;
+        else if (lower.includes("qwen-2.5-72b") || lower.includes("qwen3-32b") || lower.includes("qwen3-next")) s += 400;
+        else if (lower.includes("mistral-small") || lower.includes("mistral")) s += 380;
+        else if (lower.includes("deepseek-chat") || lower.includes("deepseek-v3")) s += 360;
+        else if (lower.includes("gemma-3-27b")) s += 320;
+        else if (lower.includes("llama")) s += 300;
+        else if (lower.includes("qwen")) s += 260;
+        if (lower.includes("instruct")) s += 25;
         return s;
       };
       return score(b) - score(a);

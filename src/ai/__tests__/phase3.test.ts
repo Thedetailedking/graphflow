@@ -523,8 +523,8 @@ describe("Phase 3 — Stateless BYOK AI Pipeline", () => {
       "openrouter/free",
       "google/gemma-3-27b-it:free",
     ]);
-    expect(openRouterRanked[0]).toBe("openrouter/free");
-    expect(openRouterRanked).toContain("meta-llama/llama-3.3-70b-instruct:free");
+    expect(openRouterRanked[0]).toBe("meta-llama/llama-3.3-70b-instruct:free");
+    expect(openRouterRanked).toContain("openrouter/free");
     expect(openRouterRanked).not.toContain("openai/gpt-4.1");
 
     const groqModel = createByokModel({

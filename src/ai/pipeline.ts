@@ -1354,6 +1354,8 @@ export async function analyzeSpecification(params: {
   });
 
   const isGroq = params.credentials?.provider === "groq" && !params.credentials.baseUrl;
+  const isOpenRouter =
+    params.credentials?.provider === "openrouter" && !params.credentials.baseUrl;
 
   return generateValidatedJson(
     {
@@ -1363,7 +1365,7 @@ export async function analyzeSpecification(params: {
       prompt,
       jsonContract: CLARIFICATION_JSON_CONTRACT,
       maxTokens: isGroq ? 3200 : 4096,
-      firstAttemptTimeoutMs: 32_000,
+      firstAttemptTimeoutMs: isOpenRouter ? 18_000 : 32_000,
     },
     (parsed) => normalizeClarificationRound(parsed, params.roundNumber),
   );
@@ -1389,6 +1391,8 @@ export async function generateProjectBlueprint(params: {
   });
 
   const isGroq = params.credentials?.provider === "groq" && !params.credentials.baseUrl;
+  const isOpenRouter =
+    params.credentials?.provider === "openrouter" && !params.credentials.baseUrl;
 
   const sourceContext = buildSourceContextFromInputs({
     specText: params.specText,
@@ -1403,7 +1407,7 @@ export async function generateProjectBlueprint(params: {
       prompt,
       jsonContract: BLUEPRINT_JSON_CONTRACT,
       maxTokens: isGroq ? 6400 : 8192,
-      firstAttemptTimeoutMs: 42_000,
+      firstAttemptTimeoutMs: isOpenRouter ? 24_000 : 42_000,
       assertComplete: assertBlueprintNotTruncated,
     },
     (parsed) =>
