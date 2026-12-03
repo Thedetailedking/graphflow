@@ -401,6 +401,11 @@ describe("Phase 3 — Stateless BYOK AI Pipeline", () => {
     expect(
       isModelAvailabilityError(new Error("429 RESOURCE_EXHAUSTED quota")),
     ).toBe(false);
+    expect(
+      isModelAvailabilityError(
+        new Error("Failed to parse tool call arguments as JSON"),
+      ),
+    ).toBe(true);
   });
 
   it("sanitizes provider errors, converts timeouts cleanly, and redacts raw API keys", () => {

@@ -643,6 +643,22 @@ export function normalizeBlueprint(
   return projectBlueprintSchema.parse(candidate);
 }
 
+function resolveObjectGenerationMode(
+  credentials?: ByokCredentials,
+): "json" | "auto" {
+  // WHY: Groq, OpenRouter, and custom OpenAI-compatible gateways use structuredOutputs: false.
+  // Without mode: "json", AI SDK defaults to mode: "tool", and Groq's Llama tool-call parser
+  // fails with "Failed to parse tool call arguments as JSON" on large nested ProjectBlueprint payloads.
+  if (
+    credentials?.baseUrl ||
+    credentials?.provider === "groq" ||
+    credentials?.provider === "openrouter"
+  ) {
+    return "json";
+  }
+  return "auto";
+}
+
 function buildProviderOptionsForModel(modelId: string) {
   // Cap reasoning latency on Gemini 2.5 Flash so large blueprint JSON returns in seconds
   // without risking serverless timeouts; skip on 2.0/Pro/3.x/OpenAI/Anthropic.
@@ -697,11 +713,14 @@ export async function analyzeSpecification(params: {
     inspirationSources: params.inspirationSources,
   });
 
+  const objectMode = resolveObjectGenerationMode(params.credentials);
+
   const { object } = await executeWithModel(
     params,
     (model, modelId, abortSignal) =>
       generateObject({
         model,
+        mode: objectMode,
         schema: llmClarificationRoundSchema,
         system,
         prompt,
@@ -735,11 +754,14 @@ export async function generateProjectBlueprint(params: {
     inspirationSources: parsedInspiration,
   });
 
+  const objectMode = resolveObjectGenerationMode(params.credentials);
+
   const { object } = await executeWithModel(
     params,
     (model, modelId, abortSignal) =>
       generateObject({
         model,
+        mode: objectMode,
         schema: llmProjectBlueprintSchema,
         system,
         prompt,
@@ -773,11 +795,14 @@ export async function tweakProjectBlueprint(params: {
     tweakRequest: params.tweakRequest,
   });
 
+  const objectMode = resolveObjectGenerationMode(params.credentials);
+
   const { object } = await executeWithModel(
     params,
     (model, modelId, abortSignal) =>
       generateObject({
         model,
+        mode: objectMode,
         schema: llmProjectBlueprintSchema,
         system,
         prompt,

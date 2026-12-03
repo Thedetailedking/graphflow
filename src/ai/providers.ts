@@ -478,6 +478,9 @@ export function isModelAvailabilityError(error: unknown): boolean {
     message.includes("temporarily unavailable") ||
     message.includes("no object generated") ||
     message.includes("could not parse") ||
+    message.includes("failed to parse") ||
+    message.includes("tool call") ||
+    message.includes("tool_use_failed") ||
     message.includes("did not match schema") ||
     message.includes("fetch failed") ||
     message.includes("econnreset") ||
@@ -640,9 +643,12 @@ export function sanitizeAiError(error: unknown, rawApiKey?: string): string {
   if (
     lower.includes("no object generated") ||
     lower.includes("did not match schema") ||
-    lower.includes("could not parse")
+    lower.includes("could not parse") ||
+    lower.includes("failed to parse") ||
+    lower.includes("tool call") ||
+    lower.includes("tool_use_failed")
   ) {
-    return "The AI model returned an incomplete response format. Please tap Continue again so we can retry cleanly.";
+    return "The AI model returned an incomplete JSON response. Please tap Continue again so we can retry cleanly.";
   }
 
   if (

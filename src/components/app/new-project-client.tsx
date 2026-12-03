@@ -94,6 +94,7 @@ export function NewProjectClient({
   // Step state — always starts at Step 01 Setup so beginners never miss onboarding,
   // with a 1-click fast-track button right at the top!
   const [step, setStep] = useState<FlowStep>("setup");
+  const [setupStepIndex, setSetupStepIndex] = useState<0 | 1 | 2>(0);
 
   // Inline real-name editor (in case OAuth imported a nickname)
   const [displayName, setDisplayName] = useState(initialFullName);
@@ -705,155 +706,282 @@ export function NewProjectClient({
             </Button>
           </div>
 
-          {/* 1. Experience Level Selection — clean, compact cards */}
-          <section className="space-y-2.5">
-            <h2 className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
-              1. Experience Level
-            </h2>
-
-            <div className="grid gap-2.5 sm:grid-cols-3">
-              {BUILDER_PROFILE_LIST.map((profile) => {
-                const selected = builderProfile === profile.id;
-                const compactHint =
-                  profile.id === "first-time"
-                    ? "Plain English, zero jargon"
-                    : profile.id === "intermediate"
-                      ? "Plain English + key tech terms"
-                      : "Concise technical trade-offs";
-
-                return (
-                  <button
-                    key={profile.id}
-                    type="button"
-                    onClick={() => setBuilderProfile(profile.id)}
-                    className={cn(
-                      "interactive-card flex cursor-pointer items-center justify-between gap-3 rounded-xl border border-border bg-card px-4 py-3.5 text-left",
-                      selected && "interactive-card-selected",
-                    )}
-                  >
-                    <div className="min-w-0 space-y-0.5">
-                      <p className="truncate text-sm font-semibold text-foreground">
-                        {profile.shortLabel}
-                      </p>
-                      <p className="truncate text-xs text-muted-foreground">
-                        {compactHint}
-                      </p>
-                    </div>
-                    <span
-                      className={cn(
-                        "flex h-5 w-5 shrink-0 items-center justify-center rounded-full border transition-colors",
-                        selected
-                          ? "border-primary bg-primary text-primary-foreground"
-                          : "border-border",
-                      )}
-                    >
-                      {selected && <Check className="h-3 w-3" />}
-                    </span>
-                  </button>
-                );
-              })}
-            </div>
-          </section>
-
-          {/* 2. Target AI Coding Tools — includes VS Code, compact 2-3 col grid */}
-          <section className="space-y-2.5">
-            <div className="flex items-center justify-between">
-              <h2 className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
-                2. AI Coding Tool(s)
-              </h2>
-              <span className="text-[11px] text-muted-foreground">
-                Select one or more
+          {/* Slim 1-at-a-time Setup Stepper */}
+          <div className="space-y-2.5">
+            <div className="flex items-center justify-between text-xs text-muted-foreground">
+              <span className="font-mono font-semibold text-foreground">
+                Setup {setupStepIndex + 1} of 3
+              </span>
+              <span>
+                {setupStepIndex === 0
+                  ? "Experience Level"
+                  : setupStepIndex === 1
+                    ? "AI Coding Tool(s)"
+                    : "AI Provider & Key"}
               </span>
             </div>
 
-            <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3">
-              {AGENT_TARGET_LIST.map((tool) => {
-                const active = agentTargets.includes(tool.id);
+            <div className="h-1.5 w-full overflow-hidden rounded-full bg-secondary">
+              <div
+                className="h-full rounded-full bg-primary transition-all duration-300"
+                style={{ width: `${((setupStepIndex + 1) / 3) * 100}%` }}
+              />
+            </div>
+
+            <div className="grid grid-cols-3 gap-1.5">
+              {(
+                [
+                  { idx: 0 as const, num: "01", label: "Level" },
+                  { idx: 1 as const, num: "02", label: "Tool" },
+                  { idx: 2 as const, num: "03", label: "AI Key" },
+                ] as const
+              ).map((item) => {
+                const isActive = setupStepIndex === item.idx;
+                const isDone = setupStepIndex > item.idx;
                 return (
                   <button
-                    key={tool.id}
+                    key={item.num}
                     type="button"
-                    onClick={() => toggleAgentTarget(tool.id)}
+                    onClick={() => setSetupStepIndex(item.idx)}
                     className={cn(
-                      "interactive-card flex cursor-pointer items-center justify-between gap-2.5 rounded-xl border border-border bg-card px-3.5 py-3 text-left",
-                      active && "interactive-card-selected",
+                      "flex cursor-pointer items-center justify-center gap-1.5 rounded-lg border px-2 py-1.5 text-xs font-medium transition-colors",
+                      isActive
+                        ? "border-primary bg-accent text-accent-foreground"
+                        : isDone
+                          ? "border-border bg-card text-foreground hover:border-primary/40"
+                          : "border-border/70 bg-background/60 text-muted-foreground hover:text-foreground",
                     )}
                   >
-                    <div className="min-w-0 space-y-0.5">
-                      <p className="truncate text-xs font-semibold text-foreground sm:text-sm">
-                        {tool.name}
-                      </p>
-                      <p className="truncate text-[11px] text-muted-foreground">
-                        {tool.shortHint}
-                      </p>
-                    </div>
-                    <span
-                      className={cn(
-                        "flex h-4 w-4 shrink-0 items-center justify-center rounded border transition-colors",
-                        active
-                          ? "border-primary bg-primary text-primary-foreground"
-                          : "border-border",
-                      )}
-                    >
-                      {active && <Check className="h-2.5 w-2.5" />}
-                    </span>
+                    <span className="font-mono text-[10px]">{item.num}</span>
+                    <span className="truncate">{item.label}</span>
+                    {isDone && (
+                      <Check className="h-3 w-3 shrink-0 text-primary" />
+                    )}
                   </button>
                 );
               })}
             </div>
-          </section>
+          </div>
 
-          {/* 3. AI Provider & API Key — clean segmented tabs + single key input */}
-          <section className="space-y-2.5">
-            <h2 className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
-              3. AI Key
-            </h2>
+          {/* Focused Setup Card (1 of 3 at a time) */}
+          {setupStepIndex === 0 && (
+            <Card className="animate-step-in bg-card">
+              <CardContent className="space-y-4 p-4 sm:p-6">
+                <div className="space-y-1">
+                  <h2 className="text-base font-semibold text-foreground sm:text-lg">
+                    How technical should your setup be?
+                  </h2>
+                  <p className="text-xs text-muted-foreground">
+                    Controls how we explain choices and write your starter guide.
+                  </p>
+                </div>
 
-            <Card className="bg-card">
-              <CardContent className="space-y-4 p-4 sm:p-5">
-                <div className="flex flex-wrap gap-1.5 rounded-xl border border-border bg-background/70 p-1">
-                  {AI_PROVIDER_LIST.map((item) => {
-                    const isSelected = provider === item.id;
-                    const hasSaved = savedKeys.some(
-                      (k) => k.provider === item.id,
-                    );
-                    const shortName =
-                      item.id === "groq"
-                        ? "Groq"
-                        : item.id === "openrouter"
-                          ? "OpenRouter"
-                          : item.id === "google"
-                            ? "Gemini"
-                            : item.id === "anthropic"
-                              ? "Claude"
-                              : "OpenAI";
+                <div className="grid gap-2.5 sm:grid-cols-3">
+                  {BUILDER_PROFILE_LIST.map((profile) => {
+                    const selected = builderProfile === profile.id;
+                    const compactHint =
+                      profile.id === "first-time"
+                        ? "Plain English, zero jargon"
+                        : profile.id === "intermediate"
+                          ? "Plain English + key tech terms"
+                          : "Concise technical trade-offs";
 
                     return (
                       <button
-                        key={item.id}
+                        key={profile.id}
                         type="button"
-                        onClick={() => handleSelectProvider(item.id)}
+                        onClick={() => setBuilderProfile(profile.id)}
                         className={cn(
-                          "flex min-h-9 flex-1 basis-[calc(33.333%-0.375rem)] cursor-pointer items-center justify-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-medium transition-colors sm:basis-0",
-                          isSelected
-                            ? "bg-card font-semibold text-foreground shadow-2xs ring-1 ring-primary/35"
-                            : "text-muted-foreground hover:text-foreground",
+                          "interactive-card flex cursor-pointer items-center justify-between gap-3 rounded-xl border border-border bg-background/70 px-4 py-3.5 text-left",
+                          selected && "interactive-card-selected",
                         )}
                       >
-                        <span className="truncate">{shortName}</span>
-                        {item.featuredForBeginners ? (
-                          <span className="hidden rounded bg-accent px-1.5 py-0.5 font-mono text-[9px] font-semibold text-accent-foreground sm:inline">
-                            Free
-                          </span>
-                        ) : hasSaved ? (
-                          <span
-                            className="h-1.5 w-1.5 shrink-0 rounded-full bg-primary"
-                            title="Saved key available"
-                          />
-                        ) : null}
+                        <div className="min-w-0 space-y-0.5">
+                          <p className="truncate text-sm font-semibold text-foreground">
+                            {profile.shortLabel}
+                          </p>
+                          <p className="truncate text-xs text-muted-foreground">
+                            {compactHint}
+                          </p>
+                        </div>
+                        <span
+                          className={cn(
+                            "flex h-5 w-5 shrink-0 items-center justify-center rounded-full border transition-colors",
+                            selected
+                              ? "border-primary bg-primary text-primary-foreground"
+                              : "border-border",
+                          )}
+                        >
+                          {selected && <Check className="h-3 w-3" />}
+                        </span>
                       </button>
                     );
                   })}
+                </div>
+              </CardContent>
+            </Card>
+          )}
+
+          {setupStepIndex === 1 && (
+            <Card className="animate-step-in bg-card">
+              <CardContent className="space-y-4 p-4 sm:p-6">
+                <div className="flex items-start justify-between gap-2">
+                  <div className="space-y-1">
+                    <h2 className="text-base font-semibold text-foreground sm:text-lg">
+                      Which AI coding tool(s) do you use?
+                    </h2>
+                    <p className="text-xs text-muted-foreground">
+                      We generate matching rule files and slash skills for every
+                      tool you select.
+                    </p>
+                  </div>
+                  <span className="shrink-0 rounded-md bg-secondary px-2 py-0.5 text-[10px] font-medium text-muted-foreground">
+                    Multi-select
+                  </span>
+                </div>
+
+                <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3">
+                  {AGENT_TARGET_LIST.map((tool) => {
+                    const active = agentTargets.includes(tool.id);
+                    return (
+                      <button
+                        key={tool.id}
+                        type="button"
+                        onClick={() => toggleAgentTarget(tool.id)}
+                        className={cn(
+                          "interactive-card flex cursor-pointer items-center justify-between gap-2.5 rounded-xl border border-border bg-background/70 px-3.5 py-3 text-left",
+                          active && "interactive-card-selected",
+                        )}
+                      >
+                        <div className="min-w-0 space-y-0.5">
+                          <p className="truncate text-xs font-semibold text-foreground sm:text-sm">
+                            {tool.name}
+                          </p>
+                          <p className="truncate text-[11px] text-muted-foreground">
+                            {tool.shortHint}
+                          </p>
+                        </div>
+                        <span
+                          className={cn(
+                            "flex h-4 w-4 shrink-0 items-center justify-center rounded border transition-colors",
+                            active
+                              ? "border-primary bg-primary text-primary-foreground"
+                              : "border-border",
+                          )}
+                        >
+                          {active && <Check className="h-2.5 w-2.5" />}
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+              </CardContent>
+            </Card>
+          )}
+
+          {setupStepIndex === 2 && (
+            <Card className="animate-step-in bg-card">
+              <CardContent className="space-y-4 p-4 sm:p-6">
+                <div className="space-y-1">
+                  <h2 className="text-base font-semibold text-foreground sm:text-lg">
+                    Connect your AI key
+                  </h2>
+                  <p className="text-xs text-muted-foreground">
+                    Your key runs directly from your browser session and is
+                    never logged.
+                  </p>
+                </div>
+
+                {/* Clean 2-tier mobile-first provider selector */}
+                <div className="space-y-2">
+                  <div className="space-y-1.5">
+                    <div className="flex items-center justify-between">
+                      <span className="text-[11px] font-medium text-muted-foreground">
+                        Free keys (no credit card)
+                      </span>
+                      <span className="font-mono text-[10px] text-primary">
+                        Recommended
+                      </span>
+                    </div>
+                    <div className="grid grid-cols-3 gap-1.5 rounded-xl border border-border bg-background/70 p-1">
+                      {AI_PROVIDER_LIST.filter(
+                        (item) => item.featuredForBeginners,
+                      ).map((item) => {
+                        const isSelected = provider === item.id;
+                        const hasSaved = savedKeys.some(
+                          (k) => k.provider === item.id,
+                        );
+                        const shortName =
+                          item.id === "groq"
+                            ? "Groq"
+                            : item.id === "openrouter"
+                              ? "OpenRouter"
+                              : "Gemini";
+
+                        return (
+                          <button
+                            key={item.id}
+                            type="button"
+                            onClick={() => handleSelectProvider(item.id)}
+                            className={cn(
+                              "flex min-h-9 cursor-pointer items-center justify-center gap-1.5 rounded-lg px-2 py-1.5 text-xs font-medium transition-colors",
+                              isSelected
+                                ? "bg-card font-semibold text-foreground shadow-2xs ring-1 ring-primary/40"
+                                : "text-muted-foreground hover:text-foreground",
+                            )}
+                          >
+                            <span className="truncate">{shortName}</span>
+                            {hasSaved && (
+                              <span
+                                className="h-1.5 w-1.5 shrink-0 rounded-full bg-primary"
+                                title="Saved key available"
+                              />
+                            )}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+
+                  <div className="flex items-center gap-2">
+                    <span className="shrink-0 text-[11px] text-muted-foreground">
+                      Paid keys:
+                    </span>
+                    <div className="grid flex-1 grid-cols-2 gap-1.5">
+                      {AI_PROVIDER_LIST.filter(
+                        (item) => !item.featuredForBeginners,
+                      ).map((item) => {
+                        const isSelected = provider === item.id;
+                        const hasSaved = savedKeys.some(
+                          (k) => k.provider === item.id,
+                        );
+                        const shortName =
+                          item.id === "anthropic" ? "Claude" : "OpenAI";
+
+                        return (
+                          <button
+                            key={item.id}
+                            type="button"
+                            onClick={() => handleSelectProvider(item.id)}
+                            className={cn(
+                              "flex min-h-8 cursor-pointer items-center justify-center gap-1.5 rounded-lg border px-2.5 py-1 text-xs font-medium transition-colors",
+                              isSelected
+                                ? "border-primary/45 bg-accent font-semibold text-accent-foreground"
+                                : "border-border bg-background/60 text-muted-foreground hover:text-foreground",
+                            )}
+                          >
+                            <span>{shortName}</span>
+                            {hasSaved && (
+                              <span
+                                className="h-1.5 w-1.5 shrink-0 rounded-full bg-primary"
+                                title="Saved key available"
+                              />
+                            )}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
                 </div>
 
                 {usingVaultKey && savedKeyForProvider ? (
@@ -1034,28 +1162,63 @@ export function NewProjectClient({
                 )}
               </CardContent>
             </Card>
-          </section>
+          )}
 
-          <div className="flex justify-end border-t border-border pt-5">
-            <Button
-              type="button"
-              size="lg"
-              disabled={savingSetup}
-              onClick={() => void persistSetupAndAdvance()}
-              className="h-11 w-full sm:w-auto"
-            >
-              {savingSetup ? (
-                <>
-                  <Loader2 className="h-4 w-4 animate-spin" />
-                  Saving…
-                </>
-              ) : (
-                <>
-                  Continue to Your Idea
-                  <ArrowRight className="h-4 w-4" />
-                </>
-              )}
-            </Button>
+          {/* Clean Setup Step Footer */}
+          <div className="flex flex-col-reverse gap-2.5 border-t border-border pt-5 sm:flex-row sm:items-center sm:justify-between">
+            {setupStepIndex > 0 ? (
+              <Button
+                type="button"
+                variant="outline"
+                onClick={() =>
+                  setSetupStepIndex((prev) =>
+                    prev === 2 ? 1 : 0,
+                  )
+                }
+                className="h-11 w-full sm:h-10 sm:w-auto"
+              >
+                <ArrowLeft className="h-4 w-4" />
+                Back
+              </Button>
+            ) : (
+              <div className="hidden sm:block" />
+            )}
+
+            {setupStepIndex < 2 ? (
+              <Button
+                type="button"
+                size="lg"
+                onClick={() =>
+                  setSetupStepIndex((prev) =>
+                    prev === 0 ? 1 : 2,
+                  )
+                }
+                className="h-11 w-full sm:w-auto"
+              >
+                Next
+                <ArrowRight className="h-4 w-4" />
+              </Button>
+            ) : (
+              <Button
+                type="button"
+                size="lg"
+                disabled={savingSetup}
+                onClick={() => void persistSetupAndAdvance()}
+                className="h-11 w-full sm:w-auto"
+              >
+                {savingSetup ? (
+                  <>
+                    <Loader2 className="h-4 w-4 animate-spin" />
+                    Saving…
+                  </>
+                ) : (
+                  <>
+                    Continue to Your Idea
+                    <ArrowRight className="h-4 w-4" />
+                  </>
+                )}
+              </Button>
+            )}
           </div>
         </div>
       )}
