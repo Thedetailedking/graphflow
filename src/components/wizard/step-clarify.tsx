@@ -51,12 +51,16 @@ export function StepClarify({
   const [activeIndex, setActiveIndex] = useState(0);
   const [visitedIndices, setVisitedIndices] = useState<number[]>([0]);
   const [showDetected, setShowDetected] = useState(false);
+  const [customValidationErrorId, setCustomValidationErrorId] = useState<
+    string | null
+  >(null);
 
   // Reset focus state whenever a new clarification round arrives (e.g. Round 1 -> Round 2)
   useEffect(() => {
     setActiveIndex(0);
     setVisitedIndices([0]);
     setShowDetected(false);
+    setCustomValidationErrorId(null);
   }, [round]);
 
   const safeIndex = total > 0 ? Math.min(activeIndex, total - 1) : 0;
@@ -64,12 +68,46 @@ export function StepClarify({
   const isLastQuestion = total === 0 || safeIndex === total - 1;
   const progressPercent = total > 0 ? ((safeIndex + 1) / total) * 100 : 100;
 
+  function isCustomIncomplete(questionId: string): boolean {
+    const sel = selections[questionId];
+    return (
+      sel?.optionId === CUSTOM_OPTION_ID &&
+      (sel.customText?.trim().length ?? 0) === 0
+    );
+  }
+
+  function findFirstIncompleteCustomIndex(): number {
+    return round.questions.findIndex((q) => isCustomIncomplete(q.id));
+  }
+
   function goToQuestion(nextIdx: number) {
     if (nextIdx < 0 || nextIdx >= total) return;
+    // Block advancing forward if the current question has "Other / My own choice" selected but empty
+    if (
+      nextIdx > safeIndex &&
+      currentQuestion &&
+      isCustomIncomplete(currentQuestion.id)
+    ) {
+      setCustomValidationErrorId(currentQuestion.id);
+      return;
+    }
+    setCustomValidationErrorId(null);
     setActiveIndex(nextIdx);
     setVisitedIndices((prev) =>
       prev.includes(nextIdx) ? prev : [...prev, nextIdx],
     );
+  }
+
+  function handleValidatedAction(action: () => void) {
+    const incompleteIdx = findFirstIncompleteCustomIndex();
+    if (incompleteIdx !== -1) {
+      const targetQ = round.questions[incompleteIdx]!;
+      setActiveIndex(incompleteIdx);
+      setCustomValidationErrorId(targetQ.id);
+      return;
+    }
+    setCustomValidationErrorId(null);
+    action();
   }
 
   return (
@@ -235,9 +273,10 @@ export function StepClarify({
                         <button
                           key={option.id}
                           type="button"
-                          onClick={() =>
-                            onSelectOption(currentQuestion.id, option.id)
-                          }
+                          onClick={() => {
+                            setCustomValidationErrorId(null);
+                            onSelectOption(currentQuestion.id, option.id);
+                          }}
                           className={cn(
                             "interactive-card flex cursor-pointer flex-col justify-between rounded-xl border border-border bg-background/70 p-3.5 text-left",
                             isSelected && "interactive-card-selected",
@@ -325,20 +364,41 @@ export function StepClarify({
                           </div>
 
                           {isCustomSelected && (
-                            <input
-                              type="text"
-                              autoFocus
-                              value={customText}
-                              onClick={(e) => e.stopPropagation()}
-                              onChange={(e) =>
-                                onChangeCustomText(
-                                  currentQuestion.id,
-                                  e.target.value,
-                                )
-                              }
-                              placeholder="Type your choice (e.g. Convex, Firebase, Resend)…"
-                              className="h-10 w-full rounded-lg border border-input bg-background px-3 text-base text-foreground placeholder:text-muted-foreground/60 focus:border-primary focus:outline-none focus:ring-2 focus:ring-ring sm:h-9 sm:text-xs"
-                            />
+                            <div className="space-y-1.5">
+                              <input
+                                type="text"
+                                autoFocus
+                                value={customText}
+                                onClick={(e) => e.stopPropagation()}
+                                onChange={(e) => {
+                                  if (e.target.value.trim().length > 0) {
+                                    setCustomValidationErrorId(null);
+                                  }
+                                  onChangeCustomText(
+                                    currentQuestion.id,
+                                    e.target.value,
+                                  );
+                                }}
+                                placeholder="Type your choice (e.g. Convex, Firebase, Resend)…"
+                                className={cn(
+                                  "h-10 w-full rounded-lg border bg-background px-3 text-base text-foreground placeholder:text-muted-foreground/60 focus:border-primary focus:outline-none focus:ring-2 focus:ring-ring sm:h-9 sm:text-xs",
+                                  customValidationErrorId === currentQuestion.id
+                                    ? "border-destructive ring-1 ring-destructive/40"
+                                    : "border-input",
+                                )}
+                              />
+                              {customValidationErrorId ===
+                              currentQuestion.id ? (
+                                <p className="text-[11px] font-medium text-destructive">
+                                  Please type your custom choice above, or pick
+                                  one of the options.
+                                </p>
+                              ) : customText.trim().length === 0 ? (
+                                <p className="text-[11px] text-muted-foreground">
+                                  Type your choice to continue.
+                                </p>
+                              ) : null}
+                            </div>
                           )}
                         </div>
                       </div>
@@ -400,7 +460,7 @@ export function StepClarify({
                   type="button"
                   variant="secondary"
                   disabled={isBusy}
-                  onClick={onRunSecondRound}
+                  onClick={() => handleValidatedAction(onRunSecondRound)}
                   className="h-11 w-full border border-primary/40 bg-accent text-accent-foreground hover:bg-accent/80 sm:h-10 sm:w-auto"
                 >
                   <MessageSquarePlus className="h-4 w-4 text-primary" />
@@ -412,7 +472,7 @@ export function StepClarify({
                 type="button"
                 size="lg"
                 disabled={isBusy}
-                onClick={onGenerateWithChoices}
+                onClick={() => handleValidatedAction(onGenerateWithChoices)}
                 className="h-11 w-full sm:w-auto"
               >
                 {isBusy ? (

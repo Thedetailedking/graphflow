@@ -6,6 +6,7 @@ import {
   ArrowLeft,
   ArrowRight,
   Check,
+  CheckCircle2,
   ChevronDown,
   ChevronUp,
   ExternalLink,
@@ -18,6 +19,7 @@ import {
   Palette,
   Pencil,
   SlidersHorizontal,
+  Sparkles,
   X,
   Zap,
 } from "lucide-react";
@@ -92,7 +94,6 @@ export function NewProjectClient({
 }: NewProjectClientProps) {
   const router = useRouter();
   const fileInputRef = useRef<HTMLInputElement | null>(null);
-  const loadingCardRef = useRef<HTMLDivElement | null>(null);
 
   // Step state — always starts at Step 01 Setup so beginners never miss onboarding,
   // with a 1-click fast-track button right at the top!
@@ -153,7 +154,10 @@ export function NewProjectClient({
 
   // Busy & progress states
   const [isBusy, setIsBusy] = useState(false);
-  const [busyMode, setBusyMode] = useState<"analyze" | "generate" | null>(null);
+  const [busyMode, setBusyMode] = useState<
+    "analyze-r1" | "analyze-r2" | "generate" | null
+  >(null);
+  const [busyStageIndex, setBusyStageIndex] = useState(0);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
   const savedKeyForProvider = savedKeys.find((k) => k.provider === provider);
@@ -400,12 +404,25 @@ export function NewProjectClient({
   }
 
   useEffect(() => {
-    if (isBusy && loadingCardRef.current) {
-      loadingCardRef.current.scrollIntoView({
-        behavior: "smooth",
-        block: "nearest",
-      });
+    if (!isBusy || !busyMode) {
+      setBusyStageIndex(0);
+      return;
     }
+
+    setBusyStageIndex(0);
+    const delays =
+      busyMode === "generate" ? [1800, 4200, 7500] : [1400, 3200];
+    const timers = delays.map((ms, idx) =>
+      window.setTimeout(() => {
+        setBusyStageIndex(idx + 1);
+      }, ms),
+    );
+
+    return () => {
+      for (const timer of timers) {
+        window.clearTimeout(timer);
+      }
+    };
   }, [isBusy, busyMode]);
 
   async function safeParseResponseJson<T>(res: Response): Promise<T> {
@@ -467,7 +484,7 @@ export function NewProjectClient({
     }
 
     setIsBusy(true);
-    setBusyMode("analyze");
+    setBusyMode(roundNumber === 2 ? "analyze-r2" : "analyze-r1");
     setErrorMessage(null);
 
     try {
@@ -1484,7 +1501,8 @@ export function NewProjectClient({
               onClick={() => void runAnalyze(1)}
               className="h-11 w-full sm:w-auto"
             >
-              {isBusy && busyMode === "analyze" ? (
+              {isBusy &&
+              (busyMode === "analyze-r1" || busyMode === "analyze-r2") ? (
                 <>
                   <Loader2 className="h-4 w-4 animate-spin" />
                   Analyzing Idea…
@@ -1552,62 +1570,116 @@ export function NewProjectClient({
         />
       )}
 
-      {/* Live Animated Skeleton Progress Card — renders BENEATH the spec/choices form */}
+      {/* Centered Animated Step-Progress Pop-up Modal */}
       {isBusy && busyMode && (
-        <div ref={loadingCardRef}>
-          <Card className="animate-step-in border-primary/35 bg-card">
-            <CardContent className="space-y-5 p-5 sm:p-6">
-              <div className="flex items-center gap-3">
-                <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-primary/35 bg-accent text-primary">
-                  <Loader2 className="h-4 w-4 animate-spin" />
-                </span>
-                <div>
-                  <p className="text-sm font-semibold text-foreground">
-                    {busyMode === "analyze"
-                      ? "Analyzing your app idea & spotting key decisions…"
-                      : "Building, validating & saving your Graph Engineering workspace…"}
-                  </p>
-                  <p className="text-xs text-muted-foreground">
-                    {busyMode === "analyze"
-                      ? "Preparing simple multiple-choice cards tailored to your experience level."
-                      : "Generating AGENTS.md, context files, skills, running Stage C validation, and saving to your account."}
-                  </p>
-                </div>
-              </div>
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-live="polite"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-background/80 p-4 backdrop-blur-xs"
+        >
+          {(() => {
+            const modalConfig =
+              busyMode === "analyze-r1"
+                ? {
+                    eyebrow: "Analyzing Idea",
+                    title: "Mapping your project choices…",
+                    subtitle:
+                      "Reading your idea and preparing focused multiple-choice cards.",
+                    steps: [
+                      "Reading your app specification & setup",
+                      "Spotting key stack & product decisions",
+                      "Building focused choice cards",
+                    ],
+                  }
+                : busyMode === "analyze-r2"
+                  ? {
+                      eyebrow: "Tailoring Round 2",
+                      title: "Adapting follow-ups to your stack…",
+                      subtitle:
+                        "Using your Round 1 picks to check for any stack-specific details.",
+                      steps: [
+                        "Locking in your Round 1 stack choices",
+                        "Checking auth, data & workflow details",
+                        "Preparing tailored follow-up cards",
+                      ],
+                    }
+                  : {
+                      eyebrow: "Generating Workspace",
+                      title: "Building your Graph Engineering setup…",
+                      subtitle:
+                        "Crafting your custom docs, slash skills, and verification rules.",
+                      steps: [
+                        "Locking in your stack & custom choices",
+                        "Drafting AGENTS.md, context docs & skills",
+                        "Running Stage C consistency validation",
+                        "Saving workspace to your account",
+                      ],
+                    };
 
-              {busyMode === "analyze" ? (
-                <div className="grid gap-3 pt-1 sm:grid-cols-2">
-                  {[0, 1].map((card) => (
-                    <div
-                      key={card}
-                      className="space-y-3 rounded-xl border border-border bg-background/60 p-4"
-                    >
-                      <Skeleton className="h-4 w-3/4 rounded-md" />
-                      <div className="space-y-2">
-                        <Skeleton className="h-9 w-full rounded-lg" />
-                        <Skeleton className="h-9 w-full rounded-lg" />
-                      </div>
+            const progressPct = Math.min(
+              92,
+              Math.round(((busyStageIndex + 1) / modalConfig.steps.length) * 90),
+            );
+
+            return (
+              <Card className="animate-step-in w-full max-w-md overflow-hidden border-primary/35 bg-card shadow-xl">
+                <div className="h-1.5 w-full bg-secondary">
+                  <div
+                    className="h-full bg-primary transition-all duration-700 ease-out"
+                    style={{ width: `${progressPct}%` }}
+                  />
+                </div>
+                <CardContent className="space-y-5 p-5 sm:p-6">
+                  <div className="flex items-start gap-3">
+                    <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-primary/35 bg-accent text-primary">
+                      <Sparkles className="h-5 w-5 animate-pulse" />
+                    </span>
+                    <div className="min-w-0 space-y-0.5">
+                      <p className="font-mono text-[10px] font-semibold uppercase tracking-widest text-primary">
+                        {modalConfig.eyebrow}
+                      </p>
+                      <h2 className="text-base font-semibold tracking-tight text-foreground">
+                        {modalConfig.title}
+                      </h2>
+                      <p className="text-xs text-muted-foreground">
+                        {modalConfig.subtitle}
+                      </p>
                     </div>
-                  ))}
-                </div>
-              ) : (
-                <div className="grid gap-3 pt-1 lg:grid-cols-[200px_1fr]">
-                  <div className="hidden space-y-2 rounded-xl border border-border bg-background/60 p-3 lg:block">
-                    <Skeleton className="h-5 w-28 rounded-md" />
-                    <Skeleton className="h-5 w-24 rounded-md" />
-                    <Skeleton className="h-5 w-32 rounded-md" />
-                    <Skeleton className="h-5 w-28 rounded-md" />
                   </div>
-                  <div className="space-y-2.5 rounded-xl border border-border bg-background/60 p-4">
-                    <Skeleton className="h-4 w-44 rounded-md" />
-                    <Skeleton className="h-3 w-full rounded-md" />
-                    <Skeleton className="h-3 w-5/6 rounded-md" />
-                    <Skeleton className="h-3 w-3/4 rounded-md" />
-                  </div>
-                </div>
-              )}
-            </CardContent>
-          </Card>
+
+                  <ol className="space-y-2">
+                    {modalConfig.steps.map((label, idx) => {
+                      const isDone = idx < busyStageIndex;
+                      const isCurrent = idx === busyStageIndex;
+                      return (
+                        <li
+                          key={label}
+                          className={cn(
+                            "flex items-center gap-2.5 rounded-lg border px-3 py-2 text-xs transition-all duration-300",
+                            isCurrent
+                              ? "border-primary/35 bg-accent/60 font-medium text-foreground"
+                              : isDone
+                                ? "border-border/60 bg-background/50 text-muted-foreground"
+                                : "border-transparent bg-transparent text-muted-foreground/60",
+                          )}
+                        >
+                          {isDone ? (
+                            <CheckCircle2 className="h-4 w-4 shrink-0 text-primary" />
+                          ) : isCurrent ? (
+                            <Loader2 className="h-4 w-4 shrink-0 animate-spin text-primary" />
+                          ) : (
+                            <span className="mx-1 h-2 w-2 shrink-0 rounded-full bg-border" />
+                          )}
+                          <span>{label}</span>
+                        </li>
+                      );
+                    })}
+                  </ol>
+                </CardContent>
+              </Card>
+            );
+          })()}
         </div>
       )}
     </div>
