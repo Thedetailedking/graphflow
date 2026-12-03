@@ -29,7 +29,7 @@ export const AI_PROVIDERS: Record<AiProviderId, AiProviderConfig> = {
     id: "groq",
     name: "Groq",
     featuredForBeginners: true,
-    defaultModel: "meta-llama/llama-4-scout-17b-16e-instruct",
+    defaultModel: "llama-3.3-70b-versatile",
     keyPrefixHint: "gsk_...",
     docsUrl: "https://console.groq.com/keys",
     summary:
@@ -82,10 +82,10 @@ export const FALLBACK_MODELS_BY_PROVIDER: Record<
   readonly string[]
 > = {
   groq: [
-    "meta-llama/llama-4-scout-17b-16e-instruct",
     "llama-3.3-70b-versatile",
-    "llama-3.1-8b-instant",
+    "meta-llama/llama-4-scout-17b-16e-instruct",
     "qwen/qwen3-32b",
+    "llama-3.1-8b-instant",
   ],
   openrouter: [
     "openrouter/free",
@@ -230,12 +230,12 @@ export function rankDiscoveredModels(
       .sort((a, b) => {
         const score = (m: string) => {
           const lower = m.toLowerCase();
-          // Prefer high-TPM free-tier models first: llama-4-scout (30K TPM) & llama-3.3-70b (12K TPM)
-          if (lower.includes("llama-4-scout")) return 1000;
-          if (lower === "llama-3.3-70b-versatile") return 960;
+          // Prefer 70B flagship first (12K TPM, highest JSON reliability), then llama-4-scout (30K TPM auto-failover for huge PRDs)
+          if (lower === "llama-3.3-70b-versatile") return 1000;
+          if (lower.includes("llama-4-scout")) return 960;
           if (lower.includes("llama-4-maverick")) return 920;
-          if (lower === "llama-3.1-8b-instant") return 880;
-          if (lower.includes("qwen3-32b") || lower.includes("qwen-qwq")) return 850;
+          if (lower.includes("qwen3-32b") || lower.includes("qwen-qwq")) return 880;
+          if (lower === "llama-3.1-8b-instant") return 840;
           // Demote low-TPM (8K TPM) gpt-oss models below high-TPM Llama/Qwen models
           if (lower.includes("gpt-oss")) return 300;
           let s = parseVersionScore(lower) * 10;

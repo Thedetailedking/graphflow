@@ -482,10 +482,10 @@ describe("Phase 3 — Stateless BYOK AI Pipeline", () => {
       "llama-3.3-70b-versatile",
       "meta-llama/llama-4-scout-17b-16e-instruct",
     ]);
-    expect(groqRanked[0]).toBe("meta-llama/llama-4-scout-17b-16e-instruct");
-    expect(groqRanked[1]).toBe("llama-3.3-70b-versatile");
+    expect(groqRanked[0]).toBe("llama-3.3-70b-versatile");
+    expect(groqRanked[1]).toBe("meta-llama/llama-4-scout-17b-16e-instruct");
     expect(groqRanked.indexOf("openai/gpt-oss-120b")).toBeGreaterThan(
-      groqRanked.indexOf("llama-3.3-70b-versatile"),
+      groqRanked.indexOf("meta-llama/llama-4-scout-17b-16e-instruct"),
     );
     expect(groqRanked).not.toContain("whisper-large-v3");
     expect(groqRanked).not.toContain("llama-guard-3-8b");
@@ -504,7 +504,7 @@ describe("Phase 3 — Stateless BYOK AI Pipeline", () => {
       provider: "groq",
       apiKey: "gsk_test_1234567890",
     });
-    expect(groqModel.modelId).toBe("meta-llama/llama-4-scout-17b-16e-instruct");
+    expect(groqModel.modelId).toBe("llama-3.3-70b-versatile");
 
     expect(
       isModelAvailabilityError(
@@ -571,6 +571,26 @@ Hope this helps!`;
     const healedRound = normalizeClarificationRound(parsedTruncated, 1);
     expect(healedRound.questions).toHaveLength(1);
     expect(healedRound.questions[0]?.options).toHaveLength(2);
+
+    // Also handles unescaped inner quotes and mid-key/mid-colon truncation via jsonrepair
+    const unescapedQuotesAndMidKey = `{
+      // LLM comment
+      "project": {
+        "name": "LendLoop",
+        "tagline": "Mark a lender as "Trusted Lender" cleanly",
+        "overview": "Neighborhood board",
+      },
+      "stack": {
+        "presetId": "custom",
+        "database": "Convex",
+        "auth": "Clerk",
+        "deployment":`;
+    const repairedComplex = extractAndParseJson(
+      unescapedQuotesAndMidKey,
+    ) as Record<string, unknown>;
+    const healedComplex = normalizeBlueprint(repairedComplex);
+    expect(healedComplex.project.name).toBe("LendLoop");
+    expect(healedComplex.stack.database).toBe("Convex");
 
     // Groq json_validate_failed triggers failover
     expect(

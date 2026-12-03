@@ -1,4 +1,5 @@
 import { generateText, type LanguageModelV1 } from "ai";
+import { jsonrepair } from "jsonrepair";
 import {
   agentTargetIdSchema,
   builderProfileIdSchema,
@@ -74,9 +75,54 @@ Return ONLY a single valid raw JSON object matching this exact structure (no mar
 
 const BLUEPRINT_JSON_CONTRACT = `
 OUTPUT FORMAT (STRICT):
-Return ONLY one valid raw JSON object (no markdown fences, no prose).
-presetId: "nextjs-supabase"|"nextjs-insforge"|"expo-supabase"|"tauri-desktop"|"node-cli"|"python-fastapi"|"custom". surface: "web"|"mobile"|"desktop"|"cli"|"api".
-{"schemaVersion":"1.0","project":{"name":"","slug":"kebab-case","tagline":"","overview":"","problemStatement":"","targetUsers":[{"role":"","description":"","primaryGoals":[""]}],"coreWorkflows":[{"name":"","trigger":"","steps":[""],"outcome":"","edgeCases":[""],"acceptanceChecks":[""]}],"businessRules":[""],"assumptionsAndUnknowns":[""],"inScope":[""],"nonGoals":[""]},"builderProfile":"first-time","agentTargets":["vscode"],"stack":{"presetId":"custom","surface":"web","hasUi":true,"language":"","framework":"","styling":"","database":"","auth":"","deployment":"","additionalServices":[],"packages":[{"name":"","purpose":"","officialDocsUrl":"https://..."}]},"architecture":{"summary":"","architecturalStyle":"","workspaceAndAuthModel":"","folderStructure":[""],"systemBoundaries":[{"name":"","responsibility":"","ownsData":[""],"forbiddenDependencies":[""]}],"dataModelEntities":[{"name":"","description":"","keyFields":[""],"ownershipRule":""}],"securityInvariants":[""],"externalIntegrations":[{"name":"","purpose":"","adapterBoundary":""}]},"buildPlan":{"phases":[{"id":"phase-1","title":"","dependsOn":[],"goal":"","deliverables":[""],"acceptanceChecks":[""],"verificationGate":""}]},"codeStandards":{"namingConventions":[""],"typingAndValidationRules":[""],"errorHandlingRules":[""],"testingRules":[""],"definitionOfDone":[""],"verificationCommands":{"install":"","dev":"","typecheck":"","lint":"","test":"","build":""}},"ui":{"designDirection":"","componentLibrary":"","tokens":{"primaryColor":"","neutralPalette":"","accentColor":"","fontSans":"","fontMono":"","radiusScale":""},"interactionRules":[""],"responsiveBreakpoints":[""],"accessibilityRules":[""],"inspirationSources":[]},"workflowConfig":{"graphifyMode":"ast-zero-credit","requireFreshSubagentReview":true,"requireAntiFalsificationAudit":true,"sharedContentionPaths":[""],"domainRiskChecks":[{"area":"","failureMode":"","requiredCheck":""}],"companionSkills":[{"id":"graphify","name":"Graphify","installCommand":"npx skills add safishamsi/graphify","purpose":"Zero-credit AST knowledge graph","required":true},{"id":"ponytail","name":"Ponytail","installCommand":"npx skills add DietrichGebert/ponytail","purpose":"Feature behavior memory","required":true}]},"gitignoreExtras":[]}`;
+Return ONLY one valid raw JSON object (no markdown fences, no commentary before or after). Escape any inner double quotes with \\".
+Allowed stack.presetId: "nextjs-supabase" | "nextjs-insforge" | "expo-supabase" | "tauri-desktop" | "node-cli" | "python-fastapi" | "custom".
+Allowed stack.surface: "web" | "mobile" | "desktop" | "cli" | "api".
+{
+  "schemaVersion": "1.0",
+  "project": {
+    "name": "Project Name", "slug": "kebab-case", "tagline": "...", "overview": "...", "problemStatement": "...",
+    "targetUsers": [{ "role": "...", "description": "...", "primaryGoals": ["..."] }],
+    "coreWorkflows": [{ "name": "...", "trigger": "...", "steps": ["..."], "outcome": "...", "edgeCases": ["..."], "acceptanceChecks": ["..."] }],
+    "businessRules": ["..."], "assumptionsAndUnknowns": ["..."], "inScope": ["..."], "nonGoals": ["..."]
+  },
+  "builderProfile": "first-time",
+  "agentTargets": ["vscode", "t3-code"],
+  "stack": {
+    "presetId": "custom", "surface": "web", "hasUi": true, "language": "TypeScript", "framework": "...",
+    "styling": "...", "database": "...", "auth": "...", "deployment": "...", "additionalServices": [],
+    "packages": [{ "name": "...", "purpose": "...", "officialDocsUrl": "https://..." }]
+  },
+  "architecture": {
+    "summary": "...", "architecturalStyle": "...", "workspaceAndAuthModel": "...", "folderStructure": ["..."],
+    "systemBoundaries": [{ "name": "...", "responsibility": "...", "ownsData": ["..."], "forbiddenDependencies": ["..."] }],
+    "dataModelEntities": [{ "name": "...", "description": "...", "keyFields": ["..."], "ownershipRule": "..." }],
+    "securityInvariants": ["..."],
+    "externalIntegrations": [{ "name": "...", "purpose": "...", "adapterBoundary": "..." }]
+  },
+  "buildPlan": {
+    "phases": [{ "id": "phase-1", "title": "...", "dependsOn": [], "goal": "...", "deliverables": ["..."], "acceptanceChecks": ["..."], "verificationGate": "..." }]
+  },
+  "codeStandards": {
+    "namingConventions": ["..."], "typingAndValidationRules": ["..."], "errorHandlingRules": ["..."], "testingRules": ["..."], "definitionOfDone": ["..."],
+    "verificationCommands": { "install": "...", "dev": "...", "typecheck": "...", "lint": "...", "test": "...", "build": "..." }
+  },
+  "ui": {
+    "designDirection": "...", "componentLibrary": "...",
+    "tokens": { "primaryColor": "#0f766e", "neutralPalette": "slate", "accentColor": "#14b8a6", "fontSans": "Inter", "fontMono": "JetBrains Mono", "radiusScale": "0.5rem" },
+    "interactionRules": ["..."], "responsiveBreakpoints": ["..."], "accessibilityRules": ["..."], "inspirationSources": []
+  },
+  "workflowConfig": {
+    "graphifyMode": "ast-zero-credit", "requireFreshSubagentReview": true, "requireAntiFalsificationAudit": true,
+    "sharedContentionPaths": ["..."],
+    "domainRiskChecks": [{ "area": "...", "failureMode": "...", "requiredCheck": "..." }],
+    "companionSkills": [
+      { "id": "graphify", "name": "Graphify", "installCommand": "npx skills add safishamsi/graphify", "purpose": "Zero-credit AST knowledge graph", "required": true },
+      { "id": "ponytail", "name": "Ponytail", "installCommand": "npx skills add DietrichGebert/ponytail", "purpose": "Feature behavior memory", "required": true }
+    ]
+  },
+  "gitignoreExtras": []
+}`;
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
@@ -268,11 +314,24 @@ export function extractAndParseJson(rawText: string): unknown {
         return parsed;
       }
     } catch {
-      // Try repaired version below
+      // Try jsonrepair below
     }
 
     try {
-      const repaired = repairJsonText(candidate);
+      // WHY: jsonrepair cleanly fixes real-world LLM JSON errors across all providers:
+      // unescaped quotes inside strings (e.g. "Trusted Lender"), mid-key/mid-colon truncation,
+      // trailing/missing commas, comments, smart quotes, and single-quoted strings.
+      const repaired = jsonrepair(candidate);
+      const parsed = JSON.parse(repaired);
+      if (isRecord(parsed)) {
+        return parsed;
+      }
+    } catch {
+      // Try custom bracket-balancing repair + jsonrepair below
+    }
+
+    try {
+      const repaired = jsonrepair(repairJsonText(candidate));
       const parsed = JSON.parse(repaired);
       if (isRecord(parsed)) {
         return parsed;
@@ -937,7 +996,7 @@ async function generateValidatedJson<T>(
     {
       firstAttemptTimeoutMs: params.firstAttemptTimeoutMs,
       maxTotalBudgetMs: 54_000,
-      maxCandidates: 3,
+      maxCandidates: 4,
     },
   );
 }
