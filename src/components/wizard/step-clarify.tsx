@@ -1,11 +1,16 @@
 "use client";
 
+import { useEffect, useState } from "react";
 import {
   ArrowLeft,
+  ArrowRight,
   Check,
   CheckCircle2,
+  ChevronDown,
+  ChevronUp,
   Loader2,
   MessageSquarePlus,
+  Plus,
   Sparkles,
   Zap,
 } from "lucide-react";
@@ -41,103 +46,205 @@ export function StepClarify({
   onGenerateWithChoices,
   onBack,
 }: StepClarifyProps) {
-  const canRunRoundTwo = round.roundNumber === 1 && round.questions.length > 0;
+  const total = round.questions.length;
+  const canRunRoundTwo = round.roundNumber === 1 && total > 0;
+
+  const [activeIndex, setActiveIndex] = useState(0);
+  const [visitedIndices, setVisitedIndices] = useState<number[]>([0]);
+  const [showDetected, setShowDetected] = useState(false);
+  const [customExpandedFor, setCustomExpandedFor] = useState<
+    Record<string, boolean>
+  >({});
+
+  // Reset focus state whenever a new clarification round arrives (e.g. Round 1 -> Round 2)
+  useEffect(() => {
+    setActiveIndex(0);
+    setVisitedIndices([0]);
+    setShowDetected(false);
+    setCustomExpandedFor({});
+  }, [round]);
+
+  const safeIndex = total > 0 ? Math.min(activeIndex, total - 1) : 0;
+  const currentQuestion = total > 0 ? round.questions[safeIndex]! : null;
+  const isLastQuestion = total === 0 || safeIndex === total - 1;
+  const progressPercent = total > 0 ? ((safeIndex + 1) / total) * 100 : 100;
+
+  function goToQuestion(nextIdx: number) {
+    if (nextIdx < 0 || nextIdx >= total) return;
+    setActiveIndex(nextIdx);
+    setVisitedIndices((prev) =>
+      prev.includes(nextIdx) ? prev : [...prev, nextIdx],
+    );
+  }
 
   return (
-    <div className="animate-step-in mx-auto max-w-4xl space-y-7 sm:space-y-8">
-      <div className="flex flex-col gap-4 sm:flex-row sm:flex-wrap sm:items-end sm:justify-between">
-        <div className="space-y-2">
+    <div className="animate-step-in mx-auto max-w-3xl space-y-5 sm:space-y-6">
+      {/* Compact Header */}
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
+        <div className="space-y-1">
           <p className="font-mono text-xs uppercase tracking-widest text-primary">
-            03 · Quick Choices (Round {round.roundNumber} of 2)
+            03 · Quick Choices · Round {round.roundNumber} of 2
           </p>
-          <h1 className="text-2xl font-bold tracking-tight sm:text-3xl">
-            Lock in the missing details
+          <h1 className="text-xl font-bold tracking-tight sm:text-2xl">
+            {round.roundNumber === 1
+              ? "Lock in your key choices"
+              : "Tailored follow-ups for your stack"}
           </h1>
-          <p className="max-w-2xl text-sm text-muted-foreground sm:text-base">
+          <p className="max-w-xl text-xs leading-relaxed text-muted-foreground sm:text-sm">
             {round.summary}
           </p>
         </div>
 
-        <Button
-          type="button"
-          variant="secondary"
-          disabled={isBusy}
-          onClick={onAcceptAllAndGenerate}
-          className="h-11 w-full sm:h-10 sm:w-auto"
-        >
-          <Zap className="h-4 w-4 text-primary" />
-          Accept all recommendations &amp; generate
-        </Button>
+        {total > 1 && (
+          <Button
+            type="button"
+            variant="secondary"
+            size="sm"
+            disabled={isBusy}
+            onClick={onAcceptAllAndGenerate}
+            className="h-9 w-full shrink-0 text-xs sm:w-auto"
+          >
+            <Zap className="h-3.5 w-3.5 text-primary" />
+            Use all recommended
+          </Button>
+        )}
       </div>
 
+      {/* Collapsible Detected Decisions — keeps mobile screen focused on the question */}
       {round.detectedDecisions.length > 0 && (
-        <div className="flex flex-wrap items-center gap-1.5">
-          <span className="text-[11px] font-medium text-muted-foreground">
-            Detected:
-          </span>
-          {round.detectedDecisions.slice(0, 4).map((item) => (
-            <span
-              key={item}
-              className="inline-flex items-center gap-1 rounded-md border border-border bg-card px-2 py-0.5 text-[11px] text-muted-foreground"
-            >
-              <CheckCircle2 className="h-3 w-3 shrink-0 text-primary" />
-              <span className="max-w-[240px] truncate">{item}</span>
+        <div className="space-y-2">
+          <button
+            type="button"
+            onClick={() => setShowDetected((prev) => !prev)}
+            className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-border bg-card px-2.5 py-1 text-[11px] font-medium text-muted-foreground transition-colors hover:text-foreground"
+          >
+            <CheckCircle2 className="h-3.5 w-3.5 text-primary" />
+            <span>
+              Already detected from your idea ({round.detectedDecisions.length})
             </span>
-          ))}
+            {showDetected ? (
+              <ChevronUp className="h-3 w-3" />
+            ) : (
+              <ChevronDown className="h-3 w-3" />
+            )}
+          </button>
+
+          {showDetected && (
+            <div className="flex flex-wrap gap-1.5 rounded-xl border border-border bg-card/70 p-2.5">
+              {round.detectedDecisions.map((item) => (
+                <span
+                  key={item}
+                  className="inline-flex items-center gap-1 rounded-md border border-border bg-background px-2 py-0.5 text-[11px] text-muted-foreground"
+                >
+                  <CheckCircle2 className="h-3 w-3 shrink-0 text-primary" />
+                  <span>{item}</span>
+                </span>
+              ))}
+            </div>
+          )}
         </div>
       )}
 
-      {round.questions.length === 0 ? (
+      {currentQuestion === null ? (
         <Card className="bg-card">
           <CardContent className="flex flex-col items-center gap-3 p-6 text-center sm:p-8">
             <CheckCircle2 className="h-8 w-8 text-primary" />
             <h2 className="text-lg font-semibold">
-              Everything is clear—ready to generate
+              Everything is locked in—ready to generate
             </h2>
             <p className="max-w-md text-sm text-muted-foreground">
-              No extra questions needed. Tap Generate below to create your
-              project setup.
+              No extra questions needed. Tap Generate below to build your custom
+              workspace.
             </p>
           </CardContent>
         </Card>
       ) : (
-        <div className="space-y-4">
-          {round.questions.map((question, idx) => {
-            const currentSelection = selections[question.id];
+        <div className="space-y-3.5">
+          {/* Progress Bar + Clickable Question Pills */}
+          <div className="space-y-2.5">
+            <div className="flex items-center justify-between text-xs text-muted-foreground">
+              <span className="font-mono font-semibold text-foreground">
+                Question {safeIndex + 1} of {total}
+              </span>
+              <span className="truncate pl-2">{currentQuestion.topic}</span>
+            </div>
+
+            <div className="h-1.5 w-full overflow-hidden rounded-full bg-secondary">
+              <div
+                className="h-full rounded-full bg-primary transition-all duration-300"
+                style={{ width: `${progressPercent}%` }}
+              />
+            </div>
+
+            {total > 1 && (
+              <div className="flex flex-wrap gap-1.5">
+                {round.questions.map((q, idx) => {
+                  const isActive = idx === safeIndex;
+                  const isExplicitlyPicked = Boolean(selections[q.id]?.optionId);
+                  const isVisited = visitedIndices.includes(idx) || isExplicitlyPicked;
+                  return (
+                    <button
+                      key={q.id}
+                      type="button"
+                      onClick={() => goToQuestion(idx)}
+                      className={cn(
+                        "inline-flex cursor-pointer items-center gap-1.5 rounded-lg border px-2.5 py-1 text-[11px] font-medium transition-colors",
+                        isActive
+                          ? "border-primary bg-accent text-accent-foreground"
+                          : isVisited
+                            ? "border-border bg-card text-foreground hover:border-primary/40"
+                            : "border-border/70 bg-background/60 text-muted-foreground hover:text-foreground",
+                      )}
+                    >
+                      <span className="font-mono text-[10px]">
+                        {String(idx + 1).padStart(2, "0")}
+                      </span>
+                      <span className="max-w-[110px] truncate">{q.topic}</span>
+                      {isExplicitlyPicked && !isActive && (
+                        <Check className="h-3 w-3 shrink-0 text-primary" />
+                      )}
+                    </button>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+
+          {/* Single Focused Question Card */}
+          {(() => {
+            const currentSelection = selections[currentQuestion.id];
             const recommendedOpt =
-              question.options.find((o) => o.recommended) ??
-              question.options[0]!;
+              currentQuestion.options.find((o) => o.recommended) ??
+              currentQuestion.options[0]!;
             const activeOptionId =
               currentSelection?.optionId ?? recommendedOpt.id;
             const customText = currentSelection?.customText ?? "";
+            const isCustomOpen =
+              Boolean(customExpandedFor[currentQuestion.id]) ||
+              customText.length > 0;
 
             return (
-              <Card key={question.id} className="bg-card">
-                <CardContent className="space-y-3.5 p-4 sm:p-5">
+              <Card key={currentQuestion.id} className="bg-card">
+                <CardContent className="space-y-4 p-4 sm:p-6">
                   <div className="space-y-1">
-                    <div className="flex items-center gap-2 text-xs text-muted-foreground">
-                      <span className="font-mono font-semibold text-primary">
-                        {String(idx + 1).padStart(2, "0")}
-                      </span>
-                      <span>·</span>
-                      <span>{question.topic}</span>
-                    </div>
-                    <h2 className="text-sm font-semibold text-foreground sm:text-base">
-                      {question.question}
+                    <h2 className="text-base font-semibold leading-snug text-foreground sm:text-lg">
+                      {currentQuestion.question}
                     </h2>
                     <p className="text-xs leading-relaxed text-muted-foreground">
-                      {question.whyItMatters}
+                      {currentQuestion.whyItMatters}
                     </p>
                   </div>
 
                   <div className="grid gap-2.5 sm:grid-cols-2">
-                    {question.options.map((option) => {
+                    {currentQuestion.options.map((option) => {
                       const isSelected = activeOptionId === option.id;
                       return (
                         <button
                           key={option.id}
                           type="button"
-                          onClick={() => onSelectOption(question.id, option.id)}
+                          onClick={() =>
+                            onSelectOption(currentQuestion.id, option.id)
+                          }
                           className={cn(
                             "interactive-card flex cursor-pointer flex-col justify-between rounded-xl border border-border bg-background/70 p-3.5 text-left",
                             isSelected && "interactive-card-selected",
@@ -145,9 +252,19 @@ export function StepClarify({
                         >
                           <div className="space-y-1">
                             <div className="flex items-start justify-between gap-2">
-                              <span className="text-xs font-semibold text-foreground sm:text-sm">
-                                {option.label}
-                              </span>
+                              <div className="flex flex-wrap items-center gap-1.5">
+                                <span className="text-xs font-semibold text-foreground sm:text-sm">
+                                  {option.label}
+                                </span>
+                                {option.recommended && (
+                                  <Badge
+                                    variant="default"
+                                    className="px-1.5 py-0 text-[9px]"
+                                  >
+                                    Recommended
+                                  </Badge>
+                                )}
+                              </div>
                               <span
                                 className={cn(
                                   "mt-0.5 flex h-4 w-4 shrink-0 items-center justify-center rounded-full border transition-colors",
@@ -163,35 +280,47 @@ export function StepClarify({
                               {option.description}
                             </p>
                           </div>
-                          {option.recommended && (
-                            <div className="mt-2">
-                              <Badge variant="default" className="text-[10px]">
-                                Recommended
-                              </Badge>
-                            </div>
-                          )}
                         </button>
                       );
                     })}
                   </div>
 
-                  {question.allowCustomInput && (
-                    <div className="pt-1">
-                      <input
-                        type="text"
-                        value={customText}
-                        onChange={(e) =>
-                          onChangeCustomText(question.id, e.target.value)
-                        }
-                        placeholder="Or type your own preference (optional)…"
-                        className="h-11 w-full rounded-lg border border-input bg-background px-3 text-base text-foreground placeholder:text-muted-foreground/60 focus:border-primary focus:outline-none focus:ring-2 focus:ring-ring sm:h-9 sm:text-xs"
-                      />
+                  {currentQuestion.allowCustomInput && (
+                    <div className="pt-0.5">
+                      {isCustomOpen ? (
+                        <input
+                          type="text"
+                          value={customText}
+                          onChange={(e) =>
+                            onChangeCustomText(
+                              currentQuestion.id,
+                              e.target.value,
+                            )
+                          }
+                          placeholder="Type your own preference or note…"
+                          className="h-10 w-full rounded-lg border border-input bg-background px-3 text-base text-foreground placeholder:text-muted-foreground/60 focus:border-primary focus:outline-none focus:ring-2 focus:ring-ring sm:h-9 sm:text-xs"
+                        />
+                      ) : (
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setCustomExpandedFor((prev) => ({
+                              ...prev,
+                              [currentQuestion.id]: true,
+                            }))
+                          }
+                          className="inline-flex cursor-pointer items-center gap-1 text-xs font-medium text-muted-foreground transition-colors hover:text-foreground"
+                        >
+                          <Plus className="h-3.5 w-3.5" />
+                          <span>Add custom note</span>
+                        </button>
+                      )}
                     </div>
                   )}
                 </CardContent>
               </Card>
             );
-          })}
+          })()}
         </div>
       )}
 
@@ -201,50 +330,78 @@ export function StepClarify({
         </div>
       )}
 
-      <div className="flex flex-col-reverse gap-3 border-t border-border pt-6 sm:flex-row sm:items-center sm:justify-between">
-        <Button
-          type="button"
-          variant="outline"
-          onClick={onBack}
-          className="h-11 w-full sm:h-10 sm:w-auto"
-        >
-          <ArrowLeft className="h-4 w-4" />
-          Edit Idea
-        </Button>
-
-        <div className="flex flex-col gap-2.5 sm:flex-row sm:items-center">
-          {canRunRoundTwo && (
-            <Button
-              type="button"
-              variant="outline"
-              disabled={isBusy}
-              onClick={onRunSecondRound}
-              className="h-11 w-full sm:h-10 sm:w-auto"
-            >
-              <MessageSquarePlus className="h-4 w-4" />
-              Check Follow-Ups (Round 2/2)
-            </Button>
-          )}
-
+      {/* Clean Step Footer Navigation */}
+      <div className="flex flex-col-reverse gap-2.5 border-t border-border pt-5 sm:flex-row sm:items-center sm:justify-between">
+        {safeIndex > 0 ? (
           <Button
             type="button"
-            size="lg"
-            disabled={isBusy}
-            onClick={onGenerateWithChoices}
-            className="h-11 w-full sm:w-auto"
+            variant="outline"
+            onClick={() => goToQuestion(safeIndex - 1)}
+            className="h-11 w-full sm:h-10 sm:w-auto"
           >
-            {isBusy ? (
-              <>
-                <Loader2 className="h-4 w-4 animate-spin" />
-                Working…
-              </>
-            ) : (
-              <>
-                <Sparkles className="h-4 w-4" />
-                Generate My Workflow
-              </>
-            )}
+            <ArrowLeft className="h-4 w-4" />
+            Previous
           </Button>
+        ) : (
+          <Button
+            type="button"
+            variant="outline"
+            onClick={onBack}
+            className="h-11 w-full sm:h-10 sm:w-auto"
+          >
+            <ArrowLeft className="h-4 w-4" />
+            Edit Idea
+          </Button>
+        )}
+
+        <div className="flex flex-col gap-2.5 sm:flex-row sm:items-center">
+          {!isLastQuestion ? (
+            <Button
+              type="button"
+              size="lg"
+              disabled={isBusy}
+              onClick={() => goToQuestion(safeIndex + 1)}
+              className="h-11 w-full sm:w-auto"
+            >
+              Next Question
+              <ArrowRight className="h-4 w-4" />
+            </Button>
+          ) : (
+            <>
+              {canRunRoundTwo && (
+                <Button
+                  type="button"
+                  variant="outline"
+                  disabled={isBusy}
+                  onClick={onRunSecondRound}
+                  className="h-11 w-full sm:h-10 sm:w-auto"
+                >
+                  <MessageSquarePlus className="h-4 w-4" />
+                  Tailor Follow-Ups (Round 2)
+                </Button>
+              )}
+
+              <Button
+                type="button"
+                size="lg"
+                disabled={isBusy}
+                onClick={onGenerateWithChoices}
+                className="h-11 w-full sm:w-auto"
+              >
+                {isBusy ? (
+                  <>
+                    <Loader2 className="h-4 w-4 animate-spin" />
+                    Working…
+                  </>
+                ) : (
+                  <>
+                    <Sparkles className="h-4 w-4" />
+                    Generate My Workflow
+                  </>
+                )}
+              </Button>
+            </>
+          )}
         </div>
       </div>
     </div>

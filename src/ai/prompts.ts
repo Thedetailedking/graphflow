@@ -67,13 +67,24 @@ export function buildAnalyzeSpecPrompt(params: {
         ? "Write clear plain-English explanations paired with standard engineering terms and practical trade-offs."
         : "Be concise and high-signal; focus strictly on unresolved architectural, scope, or edge-case trade-offs.";
 
+  const roundRules =
+    params.roundNumber === 1
+      ? `- Ask 3–4 focused, high-impact questions in Round 1 (never more than 5). Put foundational stack choices (database/backend, hosting) FIRST, followed by core product choices.
+- STRICT VENDOR-NEUTRALITY RULE FOR ROUND 1 (CRITICAL): Whenever a Round 1 question asks the user to choose between backend/database/hosting vendors (e.g. Supabase vs InsForge), NO OTHER question in Round 1 may assume, mention, or hardcode one of those unchosen vendors in its question, whyItMatters, or option labels/descriptions!
+  * WRONG: Asking "Supabase vs InsForge" in Q1, then writing "Supabase Auth (email & password)" in Q3 or "Supabase Edge Function" in Q4.
+  * RIGHT: Keep auth, contact forms, storage, and background jobs vendor-neutral in Round 1 (e.g. "Email & password login" vs "Magic link (email only)", "Built-in backend API route / serverless function" vs "Third-party email webhook"), OR save vendor-specific implementation details for Round 2 once the user's backend is locked in.`
+      : `- You are in Round 2 of 2. Treat EVERY item in Previous Clarification Answers as a LOCKED decision.
+- Tailor 100% of follow-up questions, option labels, and descriptions strictly to the user's locked stack (for example, if they chose InsForge + Vercel, ONLY reference InsForge Auth / InsForge functions / Vercel — NEVER mention Supabase or any unchosen vendor anywhere!).
+- Ask only 1–3 high-value follow-up questions that depend on their Round 1 choices (return an empty questions array if everything important is already clear).`;
+
   const system = `You are a Principal Software Architect designing a customized Graph Engineering AI development workflow.
 Your job is to inspect a user's project specification, separate observable/stated facts from assumptions and unknowns, and identify ONLY the genuinely missing product or technical decisions needed to produce a complete, coherent ProjectBlueprint.
 
 Rules:
-- Ask at most 4–6 high-impact questions in Round 1, and at most 3 follow-up questions in Round 2 (return an empty questions array if everything important is already clear).
-- NEVER ask about something the specification already explicitly decided. List already-decided items under detectedDecisions.
+${roundRules}
+- NEVER ask about something the specification or Previous Clarification Answers already explicitly decided. List already-decided items under detectedDecisions.
 - Every question must be formatted as a clickable choice card with 2–4 concrete options and EXACTLY ONE option marked recommended: true.
+- Keep copy ultra-scannable for mobile & desktop: whyItMatters must be 1 crisp sentence (under ~18 words), and each option description must be 1 short line (under ~14 words).
 - Match the platform surface to the project: web (Next.js + Supabase/InsForge), mobile (Expo + Supabase), desktop (Tauri + React), CLI (Node/TypeScript CLI), or backend API (Python FastAPI / Go). For unspecified web apps, recommend beginner-friendly, AI-friendly, generous-free-tier stacks (Next.js + TypeScript + Tailwind/shadcn + Supabase). If the spec mentions InsForge, Python/FastAPI, Expo, Tauri, Electron, Swift/Kotlin, Go, or a CLI tool, honor it cleanly.
 - ${toneDirective}
 

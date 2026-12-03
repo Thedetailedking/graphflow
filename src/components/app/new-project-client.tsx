@@ -142,6 +142,9 @@ export function NewProjectClient({
   // Step 03 clarification state
   const [clarificationRound, setClarificationRound] =
     useState<ClarificationRound | null>(null);
+  const [roundOneAnswers, setRoundOneAnswers] = useState<ClarificationAnswer[]>(
+    [],
+  );
   const [selections, setSelections] = useState<ClarificationSelections>({});
 
   // Busy & progress states
@@ -479,6 +482,12 @@ export function NewProjectClient({
       >(res);
       if (!res.ok) {
         throw new Error(data.error || "Could not analyze specification.");
+      }
+
+      if (roundNumber === 1) {
+        setRoundOneAnswers([]);
+      } else if (previousAnswers) {
+        setRoundOneAnswers(previousAnswers);
       }
 
       setClarificationRound(data);
@@ -1350,9 +1359,10 @@ export function NewProjectClient({
             }))
           }
           onAcceptAllAndGenerate={() =>
-            void runGenerate(
-              buildClarificationAnswers(clarificationRound, true),
-            )
+            void runGenerate([
+              ...(clarificationRound.roundNumber === 2 ? roundOneAnswers : []),
+              ...buildClarificationAnswers(clarificationRound, true),
+            ])
           }
           onRunSecondRound={() =>
             void runAnalyze(
@@ -1361,9 +1371,10 @@ export function NewProjectClient({
             )
           }
           onGenerateWithChoices={() =>
-            void runGenerate(
-              buildClarificationAnswers(clarificationRound, false),
-            )
+            void runGenerate([
+              ...(clarificationRound.roundNumber === 2 ? roundOneAnswers : []),
+              ...buildClarificationAnswers(clarificationRound, false),
+            ])
           }
           onBack={() => {
             setStep("idea");
