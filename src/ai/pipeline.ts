@@ -940,14 +940,44 @@ function buildProviderOptionsForModel(modelId: string) {
 }
 
 /**
+ * Verifies that a raw LLM-generated blueprint JSON actually reached the later
+ * top-level sections (`buildPlan.phases`, `codeStandards`, `workflowConfig`)
+ * rather than truncating mid-JSON and letting `normalizeBlueprint` silently
+ * backfill generic 2-phase defaults.
+ */
+function assertBlueprintNotTruncated(
+  parsed: unknown,
+  finishReason?: string,
+): void {
+  const raw = isRecord(parsed) ? parsed : {};
+  const rawBuildPlan = isRecord(raw.buildPlan) ? raw.buildPlan : null;
+  const rawPhases =
+    rawBuildPlan && Array.isArray(rawBuildPlan.phases)
+      ? rawBuildPlan.phases
+      : [];
+  const hasCodeStandards = isRecord(raw.codeStandards);
+  const hasWorkflowConfig = isRecord(raw.workflowConfig);
+
+  if (
+    rawPhases.length === 0 ||
+    !hasCodeStandards ||
+    (finishReason === "length" && !hasWorkflowConfig)
+  ) {
+    throw new Error(
+      "Model output truncated before completing blueprint sections (incomplete JSON).",
+    );
+  }
+}
+
+/**
  * Executes a universal, provider-agnostic `generateText` call + resilient JSON
- * extraction/repair + validation inside `runWithAutoModelFallback`.
+ * extraction/repair + completeness check + validation inside `runWithAutoModelFallback`.
  *
  * WHY: Provider-specific `generateObject` / `response_format` / tool-calling modes fail
  * inconsistently across Groq (`tool_use_failed` / `json_validate_failed`), Gemini
  * (`response_schema` grammar compiler 400s), OpenRouter `:free` models, and custom gateways.
- * Plain `generateText` + explicit JSON contract + resilient extraction + self-healing
- * normalizers works identically across every provider and fails over cleanly on bad output.
+ * Plain `generateText` + explicit JSON contract + jsonrepair + completeness gate + self-healing
+ * normalizers works identically across every provider and fails over cleanly on bad/truncated output.
  */
 async function generateValidatedJson<T>(
   params: {
@@ -958,6 +988,7 @@ async function generateValidatedJson<T>(
     jsonContract: string;
     maxTokens: number;
     firstAttemptTimeoutMs: number;
+    assertComplete?: (parsed: unknown, finishReason?: string) => void;
   },
   normalizeAndValidate: (parsed: unknown) => T,
 ): Promise<T> {
@@ -968,7 +999,7 @@ async function generateValidatedJson<T>(
     modelId: string,
     abortSignal?: AbortSignal,
   ): Promise<T> => {
-    const { text } = await generateText({
+    const { text, finishReason } = await generateText({
       model,
       system: fullSystem,
       prompt: params.prompt,
@@ -980,6 +1011,7 @@ async function generateValidatedJson<T>(
     });
 
     const parsed = extractAndParseJson(text);
+    params.assertComplete?.(parsed, finishReason);
     return normalizeAndValidate(parsed);
   };
 
@@ -1064,8 +1096,9 @@ export async function generateProjectBlueprint(params: {
       system,
       prompt,
       jsonContract: BLUEPRINT_JSON_CONTRACT,
-      maxTokens: isGroq ? 5120 : 8192,
+      maxTokens: isGroq ? 6400 : 8192,
       firstAttemptTimeoutMs: 42_000,
+      assertComplete: assertBlueprintNotTruncated,
     },
     (parsed) =>
       normalizeBlueprint(parsed, {
@@ -1101,8 +1134,9 @@ export async function tweakProjectBlueprint(params: {
       system,
       prompt,
       jsonContract: BLUEPRINT_JSON_CONTRACT,
-      maxTokens: isGroq ? 5120 : 8192,
+      maxTokens: isGroq ? 6400 : 8192,
       firstAttemptTimeoutMs: 42_000,
+      assertComplete: assertBlueprintNotTruncated,
     },
     (parsed) => normalizeBlueprint(parsed),
   );

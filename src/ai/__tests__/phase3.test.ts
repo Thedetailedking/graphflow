@@ -679,4 +679,48 @@ Hope this helps!`;
       "Vitest with convex-test",
     );
   });
+
+  it("rejects mid-JSON truncated blueprints in generateProjectBlueprint so failover retries instead of silently serving generic defaults", async () => {
+    const truncatedHalfBlueprint = {
+      schemaVersion: "1.0",
+      project: {
+        name: "Big PRD App",
+        tagline: "Complex platform",
+        overview: "Large multi-phase app",
+      },
+      stack: {
+        presetId: "nextjs-insforge",
+        framework: "Next.js",
+        database: "InsForge",
+      },
+      architecture: {
+        summary: "Monolith",
+        systemBoundaries: [
+          { name: "API", responsibility: "Routes", ownsData: [], forbiddenDependencies: [] },
+        ],
+        dataModelEntities: [
+          { name: "User", description: "Admin", keyFields: ["id"], ownershipRule: "Admin" },
+        ],
+      },
+      // buildPlan, codeStandards, and workflowConfig truncated away!
+    };
+
+    await expect(
+      generateProjectBlueprint({
+        modelOverride: createJsonMockModel(truncatedHalfBlueprint),
+        specText: "A large 18-section PRD with 4 phases and 10 entities.",
+        builderProfile: "first-time",
+        agentTargets: ["vscode"],
+        clarificationAnswers: [],
+      }),
+    ).rejects.toThrow(/truncated/i);
+
+    expect(
+      isModelAvailabilityError(
+        new Error(
+          "Model output truncated before completing blueprint sections (incomplete JSON).",
+        ),
+      ),
+    ).toBe(true);
+  });
 });

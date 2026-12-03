@@ -505,6 +505,8 @@ export function isModelAvailabilityError(error: unknown): boolean {
     message.includes("json_validate_failed") ||
     message.includes("failed_generation") ||
     message.includes("could not be parsed as valid json") ||
+    message.includes("truncated") ||
+    message.includes("incomplete json") ||
     message.includes("unexpected end of json") ||
     message.includes("unexpected token") ||
     message.includes("tool call") ||
@@ -689,6 +691,8 @@ export function sanitizeAiError(error: unknown, rawApiKey?: string): string {
     lower.includes("json_validate_failed") ||
     lower.includes("failed_generation") ||
     lower.includes("could not be parsed as valid json") ||
+    lower.includes("truncated") ||
+    lower.includes("incomplete json") ||
     lower.includes("unexpected end of json") ||
     lower.includes("tool call") ||
     lower.includes("tool_use_failed")
