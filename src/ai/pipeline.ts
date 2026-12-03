@@ -130,7 +130,8 @@ export function normalizeBlueprint(
 
 async function executeWithModel<T>(
   params: { credentials?: ByokCredentials; modelOverride?: LanguageModelV1 },
-  executor: (model: LanguageModelV1) => Promise<T>,
+  executor: (model: LanguageModelV1, abortSignal?: AbortSignal) => Promise<T>,
+  attemptTimeoutMs = 20_000,
 ): Promise<T> {
   if (params.modelOverride) {
     return executor(params.modelOverride);
@@ -138,8 +139,10 @@ async function executeWithModel<T>(
   if (!params.credentials) {
     throw new Error("Either credentials or modelOverride is required.");
   }
-  return runWithAutoModelFallback(params.credentials, (model) =>
-    executor(model),
+  return runWithAutoModelFallback(
+    params.credentials,
+    (model, _modelId, abortSignal) => executor(model, abortSignal),
+    { attemptTimeoutMs, maxCandidates: 3 },
   );
 }
 
@@ -162,15 +165,19 @@ export async function analyzeSpecification(params: {
     inspirationSources: params.inspirationSources,
   });
 
-  const { object } = await executeWithModel(params, (model) =>
-    generateObject({
-      model,
-      schema: clarificationRoundSchema,
-      system,
-      prompt,
-      temperature: 0.2,
-      maxRetries: 1,
-    }),
+  const { object } = await executeWithModel(
+    params,
+    (model, abortSignal) =>
+      generateObject({
+        model,
+        schema: clarificationRoundSchema,
+        system,
+        prompt,
+        temperature: 0.2,
+        maxRetries: 0,
+        abortSignal,
+      }),
+    16_000,
   );
 
   return clarificationRoundSchema.parse({
@@ -198,15 +205,19 @@ export async function generateProjectBlueprint(params: {
     inspirationSources: parsedInspiration,
   });
 
-  const { object } = await executeWithModel(params, (model) =>
-    generateObject({
-      model,
-      schema: projectBlueprintSchema,
-      system,
-      prompt,
-      temperature: 0.2,
-      maxRetries: 1,
-    }),
+  const { object } = await executeWithModel(
+    params,
+    (model, abortSignal) =>
+      generateObject({
+        model,
+        schema: projectBlueprintSchema,
+        system,
+        prompt,
+        temperature: 0.2,
+        maxRetries: 0,
+        abortSignal,
+      }),
+    24_000,
   );
 
   const blueprint = normalizeBlueprint(object, {
@@ -231,15 +242,19 @@ export async function tweakProjectBlueprint(params: {
     tweakRequest: params.tweakRequest,
   });
 
-  const { object } = await executeWithModel(params, (model) =>
-    generateObject({
-      model,
-      schema: projectBlueprintSchema,
-      system,
-      prompt,
-      temperature: 0.2,
-      maxRetries: 1,
-    }),
+  const { object } = await executeWithModel(
+    params,
+    (model, abortSignal) =>
+      generateObject({
+        model,
+        schema: projectBlueprintSchema,
+        system,
+        prompt,
+        temperature: 0.2,
+        maxRetries: 0,
+        abortSignal,
+      }),
+    24_000,
   );
 
   const blueprint = normalizeBlueprint(object);

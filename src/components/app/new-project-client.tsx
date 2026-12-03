@@ -371,6 +371,22 @@ export function NewProjectClient({
     });
   }
 
+  async function safeParseResponseJson<T>(res: Response): Promise<T> {
+    const raw = await res.text();
+    try {
+      return JSON.parse(raw) as T;
+    } catch {
+      if (res.status === 504 || raw.toLowerCase().includes("timeout")) {
+        throw new Error(
+          "The AI provider took too long to respond. Please tap Continue again.",
+        );
+      }
+      throw new Error(
+        "The server returned an unexpected response. Please try again in a few seconds.",
+      );
+    }
+  }
+
   async function runAnalyze(
     roundNumber: 1 | 2,
     previousAnswers?: ClarificationAnswer[],
@@ -407,9 +423,9 @@ export function NewProjectClient({
           inspirationText: inspirationText.trim() || undefined,
         }),
       });
-      const data = (await res.json()) as ClarificationRound & {
-        error?: string;
-      };
+      const data = await safeParseResponseJson<
+        ClarificationRound & { error?: string }
+      >(res);
       if (!res.ok) {
         throw new Error(data.error || "Could not analyze specification.");
       }
@@ -463,10 +479,10 @@ export function NewProjectClient({
           sourceFileSize,
         }),
       });
-      const data = (await res.json()) as {
+      const data = await safeParseResponseJson<{
         projectId?: string | null;
         error?: string;
-      };
+      }>(res);
       if (!res.ok) {
         throw new Error(data.error || "Could not generate workspace.");
       }
@@ -1243,38 +1259,25 @@ export function NewProjectClient({
               Back to Setup
             </Button>
 
-            <div className="flex flex-col gap-2.5 sm:flex-row sm:items-center">
-              <Button
-                type="button"
-                variant="secondary"
-                disabled={isBusy || specText.trim().length < 20}
-                onClick={() => void runGenerate([])}
-                className="h-11 w-full sm:h-10 sm:w-auto"
-              >
-                <Zap className="h-4 w-4 text-primary" />
-                Skip Choices &amp; Generate Now
-              </Button>
-
-              <Button
-                type="button"
-                size="lg"
-                disabled={isBusy || specText.trim().length < 20}
-                onClick={() => void runAnalyze(1)}
-                className="h-11 w-full sm:w-auto"
-              >
-                {isBusy && busyMode === "analyze" ? (
-                  <>
-                    <Loader2 className="h-4 w-4 animate-spin" />
-                    Analyzing Idea…
-                  </>
-                ) : (
-                  <>
-                    Continue to Step 03 · Choices
-                    <ArrowRight className="h-4 w-4" />
-                  </>
-                )}
-              </Button>
-            </div>
+            <Button
+              type="button"
+              size="lg"
+              disabled={isBusy || specText.trim().length < 20}
+              onClick={() => void runAnalyze(1)}
+              className="h-11 w-full sm:w-auto"
+            >
+              {isBusy && busyMode === "analyze" ? (
+                <>
+                  <Loader2 className="h-4 w-4 animate-spin" />
+                  Analyzing Idea…
+                </>
+              ) : (
+                <>
+                  Continue to Quick Choices
+                  <ArrowRight className="h-4 w-4" />
+                </>
+              )}
+            </Button>
           </div>
         </div>
       )}

@@ -197,7 +197,7 @@ export async function discoverProviderModels(
   apiKey: string,
 ): Promise<string[]> {
   const controller = new AbortController();
-  const timeout = setTimeout(() => controller.abort(), 4000);
+  const timeout = setTimeout(() => controller.abort(), 2500);
 
   try {
     if (provider === "google") {
@@ -292,24 +292,35 @@ export function isModelAvailabilityError(error: unknown): boolean {
     message.includes("overloaded") ||
     message.includes("503") ||
     message.includes("service unavailable") ||
-    message.includes("temporarily unavailable")
+    message.includes("temporarily unavailable") ||
+    message.includes("abort") ||
+    message.includes("timed out") ||
+    message.includes("timeout")
   );
 }
 
 /**
- * Executes an AI SDK call with automatic live model discovery & fallback.
- * If the user's preferred/default model is retired or unavailable for their
- * key, seamlessly retries with the next active model discovered for that key.
+ * Executes an AI SDK call with automatic live model discovery, per-attempt
+ * timeout protection, and failover across active models so a single slow or
+ * overloaded model never triggers a gateway 504 timeout.
  */
 export async function runWithAutoModelFallback<T>(
   credentials: ByokCredentials,
-  executor: (model: LanguageModelV1, modelId: string) => Promise<T>,
+  executor: (
+    model: LanguageModelV1,
+    modelId: string,
+    abortSignal: AbortSignal,
+  ) => Promise<T>,
+  options?: { attemptTimeoutMs?: number; maxCandidates?: number },
 ): Promise<T> {
   const parsed = byokCredentialsSchema.parse(credentials);
   const discovered = await discoverProviderModels(
     parsed.provider,
     parsed.apiKey,
   );
+
+  const maxCandidates = options?.maxCandidates ?? 3;
+  const attemptTimeoutMs = options?.attemptTimeoutMs ?? 20_000;
 
   const orderedCandidates = Array.from(
     new Set(
@@ -319,7 +330,7 @@ export async function runWithAutoModelFallback<T>(
         ...FALLBACK_MODELS_BY_PROVIDER[parsed.provider],
       ].filter(Boolean),
     ),
-  ).slice(0, 5);
+  ).slice(0, maxCandidates);
 
   let lastError: unknown;
 
@@ -330,13 +341,18 @@ export async function runWithAutoModelFallback<T>(
       model: candidateId,
     });
 
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), attemptTimeoutMs);
+
     try {
-      return await executor(model, candidateId);
+      return await executor(model, candidateId, controller.signal);
     } catch (error) {
       lastError = error;
       if (!isModelAvailabilityError(error) || i === orderedCandidates.length - 1) {
         throw error;
       }
+    } finally {
+      clearTimeout(timer);
     }
   }
 
