@@ -324,6 +324,7 @@ export function StepClarify({
                           onSelectOption(currentQuestion.id, CUSTOM_OPTION_ID)
                         }
                         onKeyDown={(e) => {
+                          if (e.target !== e.currentTarget) return;
                           if (e.key === "Enter" || e.key === " ") {
                             e.preventDefault();
                             onSelectOption(
@@ -345,8 +346,8 @@ export function StepClarify({
                                 Other / My own choice
                               </span>
                               <p className="text-xs leading-relaxed text-muted-foreground">
-                                Use a tool or approach not listed above (e.g.
-                                Convex, Firebase, custom setup).
+                                Pick a different tool or explain your own
+                                approach in a sentence or two.
                               </p>
                             </div>
                             <span
@@ -365,11 +366,12 @@ export function StepClarify({
 
                           {isCustomSelected && (
                             <div className="space-y-1.5">
-                              <input
-                                type="text"
+                              <textarea
+                                rows={2}
                                 autoFocus
                                 value={customText}
                                 onClick={(e) => e.stopPropagation()}
+                                onKeyDown={(e) => e.stopPropagation()}
                                 onChange={(e) => {
                                   if (e.target.value.trim().length > 0) {
                                     setCustomValidationErrorId(null);
@@ -379,9 +381,9 @@ export function StepClarify({
                                     e.target.value,
                                   );
                                 }}
-                                placeholder="Type your choice (e.g. Convex, Firebase, Resend)…"
+                                placeholder="Explain your choice (e.g. 'Use Convex' or 'Skip n8n subscription and build those automations directly in our backend functions')…"
                                 className={cn(
-                                  "h-10 w-full rounded-lg border bg-background px-3 text-base text-foreground placeholder:text-muted-foreground/60 focus:border-primary focus:outline-none focus:ring-2 focus:ring-ring sm:h-9 sm:text-xs",
+                                  "min-h-[68px] w-full resize-y rounded-lg border bg-background px-3 py-2 text-base leading-relaxed text-foreground placeholder:text-muted-foreground/60 focus:border-primary focus:outline-none focus:ring-2 focus:ring-ring sm:text-xs",
                                   customValidationErrorId === currentQuestion.id
                                     ? "border-destructive ring-1 ring-destructive/40"
                                     : "border-input",
@@ -390,12 +392,13 @@ export function StepClarify({
                               {customValidationErrorId ===
                               currentQuestion.id ? (
                                 <p className="text-[11px] font-medium text-destructive">
-                                  Please type your custom choice above, or pick
-                                  one of the options.
+                                  Please describe your choice above, or pick one
+                                  of the options.
                                 </p>
                               ) : customText.trim().length === 0 ? (
                                 <p className="text-[11px] text-muted-foreground">
-                                  Type your choice to continue.
+                                  Write a tool name or short explanation to
+                                  continue.
                                 </p>
                               ) : null}
                             </div>
