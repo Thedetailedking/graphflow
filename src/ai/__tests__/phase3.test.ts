@@ -476,12 +476,17 @@ describe("Phase 3 — Stateless BYOK AI Pipeline", () => {
     const groqRanked = rankDiscoveredModels("groq", [
       "whisper-large-v3",
       "llama-guard-3-8b",
+      "openai/gpt-oss-120b",
       "llama-3.1-8b-instant",
       "qwen/qwen3-32b",
       "llama-3.3-70b-versatile",
       "meta-llama/llama-4-scout-17b-16e-instruct",
     ]);
-    expect(groqRanked[0]).toBe("llama-3.3-70b-versatile");
+    expect(groqRanked[0]).toBe("meta-llama/llama-4-scout-17b-16e-instruct");
+    expect(groqRanked[1]).toBe("llama-3.3-70b-versatile");
+    expect(groqRanked.indexOf("openai/gpt-oss-120b")).toBeGreaterThan(
+      groqRanked.indexOf("llama-3.3-70b-versatile"),
+    );
     expect(groqRanked).not.toContain("whisper-large-v3");
     expect(groqRanked).not.toContain("llama-guard-3-8b");
 
@@ -499,7 +504,20 @@ describe("Phase 3 — Stateless BYOK AI Pipeline", () => {
       provider: "groq",
       apiKey: "gsk_test_1234567890",
     });
-    expect(groqModel.modelId).toBe("llama-3.3-70b-versatile");
+    expect(groqModel.modelId).toBe("meta-llama/llama-4-scout-17b-16e-instruct");
+
+    expect(
+      isModelAvailabilityError(
+        new Error(
+          "Request too large for model `openai/gpt-oss-120b` on tokens per minute (TPM): Limit 8000, Requested 8228",
+        ),
+      ),
+    ).toBe(true);
+    expect(
+      sanitizeAiError(
+        new Error("Request too large for model on tokens per minute (TPM)"),
+      ).toLowerCase(),
+    ).toContain("token limit");
 
     const openRouterModel = createByokModel({
       provider: "openrouter",

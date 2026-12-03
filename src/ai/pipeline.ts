@@ -74,153 +74,9 @@ Return ONLY a single valid raw JSON object matching this exact structure (no mar
 
 const BLUEPRINT_JSON_CONTRACT = `
 OUTPUT FORMAT (STRICT):
-Return ONLY a single valid raw JSON object matching this exact structure (no markdown fences, no commentary before or after).
-Allowed stack.presetId values: "nextjs-supabase" | "nextjs-insforge" | "expo-supabase" | "tauri-desktop" | "node-cli" | "python-fastapi" | "custom".
-Allowed stack.surface values: "web" | "mobile" | "desktop" | "cli" | "api".
-{
-  "schemaVersion": "1.0",
-  "project": {
-    "name": "Project Name",
-    "slug": "project-name",
-    "tagline": "Concise one-line value proposition",
-    "overview": "Rich project overview",
-    "problemStatement": "Core problem being solved",
-    "targetUsers": [
-      { "role": "User Role", "description": "Who they are", "primaryGoals": ["Goal 1"] }
-    ],
-    "coreWorkflows": [
-      {
-        "name": "Workflow Name",
-        "trigger": "What starts it",
-        "steps": ["Step 1", "Step 2"],
-        "outcome": "Expected final state",
-        "edgeCases": ["Edge case 1"],
-        "acceptanceChecks": ["Testable check 1"]
-      }
-    ],
-    "businessRules": ["Concrete domain rule 1"],
-    "assumptionsAndUnknowns": ["Stated fact vs recommended default"],
-    "inScope": ["In-scope deliverable 1"],
-    "nonGoals": ["Explicitly out-of-scope item 1"]
-  },
-  "builderProfile": "first-time",
-  "agentTargets": ["vscode", "t3-code"],
-  "stack": {
-    "presetId": "nextjs-insforge",
-    "surface": "web",
-    "hasUi": true,
-    "language": "TypeScript",
-    "framework": "Next.js (App Router)",
-    "styling": "Tailwind CSS + shadcn/ui",
-    "database": "InsForge PostgreSQL",
-    "auth": "InsForge Auth",
-    "deployment": "Vercel",
-    "additionalServices": [],
-    "packages": [
-      { "name": "zod", "purpose": "Runtime validation", "officialDocsUrl": "https://zod.dev" }
-    ]
-  },
-  "architecture": {
-    "summary": "High-level architecture summary",
-    "architecturalStyle": "Modular monolith / feature-sliced",
-    "workspaceAndAuthModel": "Role and tenant access model",
-    "folderStructure": ["src/app/", "src/domain/", "src/lib/"],
-    "systemBoundaries": [
-      {
-        "name": "Domain Core",
-        "responsibility": "Pure business rules and validation",
-        "ownsData": ["Entities"],
-        "forbiddenDependencies": ["UI components"]
-      }
-    ],
-    "dataModelEntities": [
-      {
-        "name": "EntityName",
-        "description": "What it stores",
-        "keyFields": ["id", "created_at"],
-        "ownershipRule": "Row ownership / access rule"
-      }
-    ],
-    "securityInvariants": ["Authenticate and authorize every private mutation"],
-    "externalIntegrations": [
-      { "name": "Service", "purpose": "Why used", "adapterBoundary": "src/lib/service.ts" }
-    ]
-  },
-  "buildPlan": {
-    "phases": [
-      {
-        "id": "phase-1",
-        "title": "Foundation & Initial Graphify Index",
-        "dependsOn": [],
-        "goal": "Scaffold app and run initial AST index",
-        "deliverables": ["App scaffold", "Database schema", "Initial Graphify AST index"],
-        "acceptanceChecks": ["App boots cleanly and passes typecheck"],
-        "verificationGate": "pnpm typecheck && pnpm build"
-      }
-    ]
-  },
-  "codeStandards": {
-    "namingConventions": ["Use kebab-case files and PascalCase components"],
-    "typingAndValidationRules": ["Validate all external inputs with Zod"],
-    "errorHandlingRules": ["Return safe actionable errors without leaking secrets"],
-    "testingRules": ["Test core domain rules and API handlers"],
-    "definitionOfDone": ["Typecheck, lint, tests, and build pass cleanly"],
-    "verificationCommands": {
-      "install": "pnpm install",
-      "dev": "pnpm dev",
-      "typecheck": "pnpm typecheck",
-      "lint": "pnpm lint",
-      "test": "pnpm test",
-      "build": "pnpm build"
-    }
-  },
-  "ui": {
-    "designDirection": "Clean, high-contrast modern interface",
-    "componentLibrary": "shadcn/ui + Tailwind CSS",
-    "tokens": {
-      "primaryColor": "#0f766e",
-      "neutralPalette": "slate",
-      "accentColor": "#14b8a6",
-      "fontSans": "Inter",
-      "fontMono": "JetBrains Mono",
-      "radiusScale": "0.625rem"
-    },
-    "interactionRules": ["Every async action shows loading and error states"],
-    "responsiveBreakpoints": ["360px mobile", "768px tablet", "1280px desktop"],
-    "accessibilityRules": ["Keyboard navigable controls with WCAG AA contrast"],
-    "inspirationSources": []
-  },
-  "workflowConfig": {
-    "graphifyMode": "ast-zero-credit",
-    "requireFreshSubagentReview": true,
-    "requireAntiFalsificationAudit": true,
-    "sharedContentionPaths": ["src/app/layout.tsx", "package.json"],
-    "domainRiskChecks": [
-      {
-        "area": "Auth & Access Control",
-        "failureMode": "Unauthenticated access to admin routes",
-        "requiredCheck": "Verify unauthenticated requests return 401/403"
-      }
-    ],
-    "companionSkills": [
-      {
-        "id": "graphify",
-        "name": "Graphify",
-        "installCommand": "npx skills add safishamsi/graphify",
-        "purpose": "Zero-credit AST knowledge graph",
-        "required": true
-      },
-      {
-        "id": "ponytail",
-        "name": "Ponytail",
-        "installCommand": "npx skills add DietrichGebert/ponytail",
-        "purpose": "Feature behavior memory",
-        "required": true
-      }
-    ]
-  },
-  "gitignoreExtras": []
-}`;
+Return ONLY one valid raw JSON object (no markdown fences, no prose).
+presetId: "nextjs-supabase"|"nextjs-insforge"|"expo-supabase"|"tauri-desktop"|"node-cli"|"python-fastapi"|"custom". surface: "web"|"mobile"|"desktop"|"cli"|"api".
+{"schemaVersion":"1.0","project":{"name":"","slug":"kebab-case","tagline":"","overview":"","problemStatement":"","targetUsers":[{"role":"","description":"","primaryGoals":[""]}],"coreWorkflows":[{"name":"","trigger":"","steps":[""],"outcome":"","edgeCases":[""],"acceptanceChecks":[""]}],"businessRules":[""],"assumptionsAndUnknowns":[""],"inScope":[""],"nonGoals":[""]},"builderProfile":"first-time","agentTargets":["vscode"],"stack":{"presetId":"custom","surface":"web","hasUi":true,"language":"","framework":"","styling":"","database":"","auth":"","deployment":"","additionalServices":[],"packages":[{"name":"","purpose":"","officialDocsUrl":"https://..."}]},"architecture":{"summary":"","architecturalStyle":"","workspaceAndAuthModel":"","folderStructure":[""],"systemBoundaries":[{"name":"","responsibility":"","ownsData":[""],"forbiddenDependencies":[""]}],"dataModelEntities":[{"name":"","description":"","keyFields":[""],"ownershipRule":""}],"securityInvariants":[""],"externalIntegrations":[{"name":"","purpose":"","adapterBoundary":""}]},"buildPlan":{"phases":[{"id":"phase-1","title":"","dependsOn":[],"goal":"","deliverables":[""],"acceptanceChecks":[""],"verificationGate":""}]},"codeStandards":{"namingConventions":[""],"typingAndValidationRules":[""],"errorHandlingRules":[""],"testingRules":[""],"definitionOfDone":[""],"verificationCommands":{"install":"","dev":"","typecheck":"","lint":"","test":"","build":""}},"ui":{"designDirection":"","componentLibrary":"","tokens":{"primaryColor":"","neutralPalette":"","accentColor":"","fontSans":"","fontMono":"","radiusScale":""},"interactionRules":[""],"responsiveBreakpoints":[""],"accessibilityRules":[""],"inspirationSources":[]},"workflowConfig":{"graphifyMode":"ast-zero-credit","requireFreshSubagentReview":true,"requireAntiFalsificationAudit":true,"sharedContentionPaths":[""],"domainRiskChecks":[{"area":"","failureMode":"","requiredCheck":""}],"companionSkills":[{"id":"graphify","name":"Graphify","installCommand":"npx skills add safishamsi/graphify","purpose":"Zero-credit AST knowledge graph","required":true},{"id":"ponytail","name":"Ponytail","installCommand":"npx skills add DietrichGebert/ponytail","purpose":"Feature behavior memory","required":true}]},"gitignoreExtras":[]}`;
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
@@ -1105,6 +961,8 @@ export async function analyzeSpecification(params: {
     inspirationSources: params.inspirationSources,
   });
 
+  const isGroq = params.credentials?.provider === "groq" && !params.credentials.baseUrl;
+
   return generateValidatedJson(
     {
       credentials: params.credentials,
@@ -1112,7 +970,7 @@ export async function analyzeSpecification(params: {
       system,
       prompt,
       jsonContract: CLARIFICATION_JSON_CONTRACT,
-      maxTokens: 4096,
+      maxTokens: isGroq ? 3200 : 4096,
       firstAttemptTimeoutMs: 32_000,
     },
     (parsed) => normalizeClarificationRound(parsed, params.roundNumber),
@@ -1138,6 +996,8 @@ export async function generateProjectBlueprint(params: {
     inspirationSources: parsedInspiration,
   });
 
+  const isGroq = params.credentials?.provider === "groq" && !params.credentials.baseUrl;
+
   const blueprint = await generateValidatedJson(
     {
       credentials: params.credentials,
@@ -1145,7 +1005,7 @@ export async function generateProjectBlueprint(params: {
       system,
       prompt,
       jsonContract: BLUEPRINT_JSON_CONTRACT,
-      maxTokens: 8192,
+      maxTokens: isGroq ? 5120 : 8192,
       firstAttemptTimeoutMs: 42_000,
     },
     (parsed) =>
@@ -1173,6 +1033,8 @@ export async function tweakProjectBlueprint(params: {
     tweakRequest: params.tweakRequest,
   });
 
+  const isGroq = params.credentials?.provider === "groq" && !params.credentials.baseUrl;
+
   const blueprint = await generateValidatedJson(
     {
       credentials: params.credentials,
@@ -1180,7 +1042,7 @@ export async function tweakProjectBlueprint(params: {
       system,
       prompt,
       jsonContract: BLUEPRINT_JSON_CONTRACT,
-      maxTokens: 8192,
+      maxTokens: isGroq ? 5120 : 8192,
       firstAttemptTimeoutMs: 42_000,
     },
     (parsed) => normalizeBlueprint(parsed),

@@ -29,11 +29,11 @@ export const AI_PROVIDERS: Record<AiProviderId, AiProviderConfig> = {
     id: "groq",
     name: "Groq",
     featuredForBeginners: true,
-    defaultModel: "llama-3.3-70b-versatile",
+    defaultModel: "meta-llama/llama-4-scout-17b-16e-instruct",
     keyPrefixHint: "gsk_...",
     docsUrl: "https://console.groq.com/keys",
     summary:
-      "Free API key in 20 seconds (no credit card). Ultra-fast 1-2s responses with automatic model failover.",
+      "Free API key in 20 seconds (no credit card). Ultra-fast 1-2s responses with high-TPM automatic failover.",
   },
   openrouter: {
     id: "openrouter",
@@ -82,10 +82,10 @@ export const FALLBACK_MODELS_BY_PROVIDER: Record<
   readonly string[]
 > = {
   groq: [
-    "llama-3.3-70b-versatile",
     "meta-llama/llama-4-scout-17b-16e-instruct",
-    "qwen/qwen3-32b",
+    "llama-3.3-70b-versatile",
     "llama-3.1-8b-instant",
+    "qwen/qwen3-32b",
   ],
   openrouter: [
     "openrouter/free",
@@ -194,10 +194,16 @@ export function createByokModel(credentials: ByokCredentials): LanguageModelV1 {
 }
 
 function parseVersionScore(id: string): number {
-  const match = id.match(/(\d+)(?:\.(\d+))?/);
+  // WHY: Strip parameter sizes (e.g. 120b, 70b, 235b), MoE expert counts (16e),
+  // context-window suffixes (128k), and 8-digit release dates so huge parameter numbers
+  // like "120b" in openai/gpt-oss-120b never outrank newer high-TPM models.
+  const stripped = id
+    .replace(/\b20\d{6}\b/g, "")
+    .replace(/\b\d+(?:\.\d+)?[bkme]\b/gi, "");
+  const match = stripped.match(/(\d+)(?:\.(\d+))?/);
   if (!match) return 0;
-  const major = Number(match[1] ?? 0);
-  const minor = Number(match[2] ?? 0);
+  const major = Math.min(20, Number(match[1] ?? 0));
+  const minor = Math.min(9, Number(match[2] ?? 0));
   return major * 10 + minor;
 }
 
@@ -224,11 +230,14 @@ export function rankDiscoveredModels(
       .sort((a, b) => {
         const score = (m: string) => {
           const lower = m.toLowerCase();
-          if (lower === "llama-3.3-70b-versatile") return 1000;
-          if (lower.includes("llama-4-scout")) return 920;
-          if (lower.includes("llama-4-maverick")) return 900;
-          if (lower.includes("qwen3-32b") || lower.includes("qwen-qwq")) return 860;
-          if (lower === "llama-3.1-8b-instant") return 820;
+          // Prefer high-TPM free-tier models first: llama-4-scout (30K TPM) & llama-3.3-70b (12K TPM)
+          if (lower.includes("llama-4-scout")) return 1000;
+          if (lower === "llama-3.3-70b-versatile") return 960;
+          if (lower.includes("llama-4-maverick")) return 920;
+          if (lower === "llama-3.1-8b-instant") return 880;
+          if (lower.includes("qwen3-32b") || lower.includes("qwen-qwq")) return 850;
+          // Demote low-TPM (8K TPM) gpt-oss models below high-TPM Llama/Qwen models
+          if (lower.includes("gpt-oss")) return 300;
           let s = parseVersionScore(lower) * 10;
           if (lower.includes("70b")) s += 150;
           else if (lower.includes("32b") || lower.includes("27b")) s += 110;
@@ -447,6 +456,19 @@ export function isModelAvailabilityError(error: unknown): boolean {
   const message =
     error instanceof Error ? error.message.toLowerCase() : String(error).toLowerCase();
 
+  // Per-model request/TPM/context-length limits are safe to fail over to a higher-capacity model
+  if (
+    message.includes("request too large") ||
+    message.includes("tokens per minute") ||
+    message.includes("413") ||
+    message.includes("context_length_exceeded") ||
+    message.includes("maximum context length") ||
+    message.includes("prompt is too long") ||
+    message.includes("reduce your message size")
+  ) {
+    return true;
+  }
+
   // Never treat invalid API keys or hard account quota limits as model-switch errors
   if (
     message.includes("401") ||
@@ -618,6 +640,18 @@ export function sanitizeAiError(error: unknown, rawApiKey?: string): string {
     lower.includes("authentication")
   ) {
     return "Your API key was rejected by the provider. Please double-check that you pasted the full key and that it is active.";
+  }
+
+  if (
+    lower.includes("request too large") ||
+    lower.includes("tokens per minute") ||
+    lower.includes("413") ||
+    lower.includes("context_length_exceeded") ||
+    lower.includes("maximum context length") ||
+    lower.includes("prompt is too long") ||
+    lower.includes("reduce your message size")
+  ) {
+    return "This project specification exceeded the selected model's per-request token limit. Try trimming extra boilerplate—or switch to OpenRouter or Google Gemini for very large documents.";
   }
 
   if (
