@@ -26,6 +26,22 @@ function formatStackPresetsReference(): string {
     .join("\n");
 }
 
+function formatCanonicalPresetPackagesAndCommands(): string {
+  return STACK_PRESET_LIST.filter((p) => p.id !== "custom")
+    .map((p) => {
+      const pkgs = p.defaultPackages
+        .map((pkg) =>
+          pkg.officialDocsUrl
+            ? `${pkg.name} (${pkg.officialDocsUrl})`
+            : pkg.name,
+        )
+        .join(", ");
+      const cmds = p.verificationCommands;
+      return `- ${p.id} (surface=${p.surface}, hasUi=${p.hasUi}): packages=[${pkgs}] | commands={install: "${cmds.install}", dev: "${cmds.dev}", typecheck: ${cmds.typecheck ? `"${cmds.typecheck}"` : "null"}, lint: ${cmds.lint ? `"${cmds.lint}"` : "null"}, test: "${cmds.test}", build: "${cmds.build}"}`;
+    })
+    .join("\n");
+}
+
 function formatInspirationSources(
   sources?: readonly string[],
 ): string {
@@ -143,9 +159,12 @@ AUTHORITY & USER DECISION FIDELITY LOCK (HIGHEST PRIORITY — CRITICAL):
   3. If the user supplied a USER CUSTOM OVERRIDE (for example, replacing n8n with native backend functions, or swapping a database/auth tool), replace the original spec's tool completely everywhere in the blueprint.
 
 DYNAMIC DEPTH & COMPLETE-OUTPUT BUDGET RULE (CRITICAL):
-- Scale the richness of your ProjectBlueprint to match the user's specification WITHOUT EVER running out of output tokens mid-JSON!
+- The user's full verbatim specification is archived deterministically into \`context/source-spec.md\` for selective on-demand lookup—so your JSON MUST focus on complete structural accuracy rather than copying long prose!
 - Keep every individual description, rule, step, and check crisp and information-dense (1 concise sentence per item) so that even for large multi-section PRDs you ALWAYS complete ALL top-level sections: project, stack (with real approved packages), architecture (with ALL core dataModelEntities & externalIntegrations), buildPlan (preserving ALL PRD phases), codeStandards, ui (when hasUi=true), and workflowConfig (4–6 project-specific domainRiskChecks & sharedContentionPaths).
-- Preserve concrete facts from the PRD (pricing, limits, counts, named integrations, and phase groupings) in project.businessRules and buildPlan.phases. For Next.js App Router projects, use src/app/ cleanly (never mix legacy pages/ alongside App Router).
+- STRUCTURAL FIDELITY RULES:
+  * Preserve concrete domain invariants (pricing, limits, status enums, zero-gate rules, manual-vs-automated boundaries) concisely in project.businessRules—never claim automated API distribution for workflows the spec explicitly designates as manual/link-only.
+  * When the user's specification already defines numbered phases or milestones, preserve that phase grouping in buildPlan.phases rather than reshuffling Phase 1 features into later phases.
+  * BALANCED WORKFLOW COVERAGE: Include BOTH primary public/visitor read, filter, and search journeys AND primary write, admin, or background workflows in project.coreWorkflows so \`/verify\` covers the whole application surface.
 - ROLE COMPLETENESS: Every distinct user role in the specification (e.g., both regular "User" AND "Admin", including admin-only powers like viewing all records, deleting listings, or assigning badges) MUST appear as its own entry in project.targetUsers, be enforced in architecture.workspaceAndAuthModel, AND have its UI/backend deliverables explicitly included in buildPlan.phases.
 - BONUS & DELIVERABLE COMPLETENESS: Include any explicitly stated "(Bonus)" or stretch items from the specification (such as activity logs on records, README production hardening notes, Docker compose files, or exported workflow JSONs) in project.inScope, architecture.dataModelEntities, and buildPlan.phases unless explicitly rejected by the user.
 - Capture EVERY concrete business rule in project.businessRules, separate stated facts from recommended defaults in project.assumptionsAndUnknowns, include concrete edgeCases and testable acceptanceChecks on EVERY workflow in project.coreWorkflows, and create as many richly detailed buildPlan.phases (with dependsOn, deliverables, and acceptanceChecks) as the project genuinely warrants.
@@ -156,10 +175,16 @@ Strict consistency & ecosystem accuracy rules:
 2. project.slug MUST be lowercase kebab-case matching /^[a-z0-9]+(?:-[a-z0-9]+)*$/.
 3. builderProfile MUST be "${params.builderProfile}".
 4. agentTargets MUST be exactly ${JSON.stringify(params.agentTargets)}.
-5. Stack, Surface & Ecosystem Truth:
+5. Stack, Surface, Packages & Verification Command Truth:
    - Set stack.surface accurately to one of "web", "mobile", "desktop", "cli", or "api" matching the target platform.
+   - Use ONLY real, verified package names from the Canonical Preset Reference below (plus genuine third-party SDKs explicitly needed by the spec). NEVER invent packages such as \`@insforge/db\`, \`@insforge/cli\`, \`@supabase/auth-helpers-nextjs\`, or legacy \`next/head\` on Next.js App Router.
+   - For Next.js App Router projects, use \`src/app/\` cleanly (never mix legacy \`pages/\` or \`next/head\` alongside App Router; use Metadata API and \`next/script\`).
    - If the user chose InsForge, NEVER mention Supabase anywhere. If they chose Supabase, NEVER mention InsForge anywhere. Match packages, verificationCommands, gitignoreExtras, and codeStandards to the chosen language/framework.
+   - VERIFICATION GATE ALIGNMENT (CRITICAL): Every \`buildPlan.phases[*].verificationGate\` MUST cite executable CLI commands using the EXACT package manager and commands declared in \`codeStandards.verificationCommands\` (e.g., \`test\` and \`build\`). Never invent undeclared scripts like \`npm run test:e2e\` or \`npm run test:integration\` unless declared, and never use a manual-only QA sign-off as the sole gate.
    - Use accurate ecosystem tools: e.g., Convex uses Vitest + \`convex-test\` (never Jest) and native \`convex/crons.ts\` scheduled jobs; n8n workflows run scheduling and SMTP/HTTP nodes natively inside \`n8n/*.json\` (do not add \`nodemailer\` to Next.js unless Next.js itself sends email directly).
+
+Canonical Stack Presets, Verified Packages & Commands Reference:
+${formatCanonicalPresetPackagesAndCommands()}
 6. Architecture & Verifiability depth:
    - Populate architecture.architecturalStyle, architecture.folderStructure tailored to the framework, and architecture.workspaceAndAuthModel explicitly addressing role/tenant/workspace scope.
    - Populate externalIntegrations with explicit project-owned adapterBoundary paths whenever billing, email, SMS, storage, automation engines, or AI providers are involved.
@@ -201,6 +226,12 @@ export function buildQuickTweakPrompt(params: {
   currentBlueprint: ProjectBlueprint;
   tweakRequest: string;
 }): { system: string; prompt: string } {
+  // Strip deterministic sourceContext before prompting so tweaks never burn
+  // input/output tokens re-serializing the archived verbatim spec.
+  const { sourceContext: _omittedSourceContext, ...leanBlueprint } =
+    params.currentBlueprint;
+  void _omittedSourceContext;
+
   const system = `You are updating an existing canonical ProjectBlueprint JSON in response to a targeted Quick-Tweak request.
 Apply the user's requested change cleanly across ALL dependent sections (including stack, architecture, buildPlan, codeStandards, workflowConfig.sharedContentionPaths, and workflowConfig.domainRiskChecks) without losing or truncating any existing rich domain details.
 
@@ -209,10 +240,14 @@ For example:
 - If the user asks to switch platform targets (e.g., Web to Tauri Desktop, Expo Mobile, CLI, or Headless API), update stack.presetId, stack.surface ("web" | "mobile" | "desktop" | "cli" | "api"), stack.hasUi, ui (omit when hasUi=false; populate when hasUi=true), architecture.folderStructure, and codeStandards.verificationCommands consistently.
 - If the user adds or updates UI inspiration URLs or style notes, update ui.inspirationSources and ui.designDirection accordingly so /design-system and context/ui-tokens.md stay synchronized.
 - If the user asks to add a billing integration (e.g., Paystack or Stripe), update stack.additionalServices, stack.packages, architecture.externalIntegrations, architecture.securityInvariants, workflowConfig.domainRiskChecks, and buildPlan.phases consistently.
-- Preserve schemaVersion ("1.0"), builderProfile, agentTargets, compulsory companionSkills (graphify + ponytail), ui.inspirationSources, and stack.hasUi / ui consistency unless the tweak explicitly changes them.`;
+- Preserve schemaVersion ("1.0"), builderProfile, agentTargets, compulsory companionSkills (graphify + ponytail), ui.inspirationSources, and stack.hasUi / ui consistency unless the tweak explicitly changes them.
+- Use ONLY real, verified package names from the Canonical Preset Reference below and keep buildPlan.phases[*].verificationGate aligned with codeStandards.verificationCommands.
+
+Canonical Stack Presets, Verified Packages & Commands Reference:
+${formatCanonicalPresetPackagesAndCommands()}`;
 
   const prompt = `Current ProjectBlueprint JSON:
-${JSON.stringify(params.currentBlueprint, null, 2)}
+${JSON.stringify(leanBlueprint, null, 2)}
 
 User Quick-Tweak Request:
 "${params.tweakRequest}"

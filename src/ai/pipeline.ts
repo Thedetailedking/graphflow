@@ -7,6 +7,7 @@ import {
   createBlueprintFromPreset,
   platformSurfaceSchema,
   projectBlueprintSchema,
+  redactAccidentalSecrets,
   resolveStackSurface,
   slugifyProjectName,
   stackPresetIdSchema,
@@ -16,6 +17,7 @@ import {
   type ClarificationRound,
   type PlatformSurface,
   type ProjectBlueprint,
+  type SourceContext,
   type StackPresetId,
 } from "@/domain";
 import {
@@ -76,7 +78,7 @@ Return ONLY a single valid raw JSON object matching this exact structure (no mar
 const BLUEPRINT_JSON_CONTRACT = `
 OUTPUT FORMAT (STRICT):
 Return ONLY one valid raw JSON object (no markdown fences, no commentary before or after). Escape any inner double quotes with \\".
-Allowed stack.presetId: "nextjs-supabase" | "nextjs-insforge" | "expo-supabase" | "tauri-desktop" | "node-cli" | "python-fastapi" | "custom".
+Allowed stack.presetId: "nextjs-supabase" | "nextjs-insforge" | "expo-supabase" | "tauri-desktop" | "node-cli" | "python-fastapi" | "go-api" | "custom".
 Allowed stack.surface: "web" | "mobile" | "desktop" | "cli" | "api".
 {
   "schemaVersion": "1.0",
@@ -156,22 +158,283 @@ function asBoolean(value: unknown, fallback: boolean): boolean {
   return fallback;
 }
 
-function healEcosystemDrift(text: string): string {
-  return text
+function healEcosystemDrift(
+  text: string,
+  options?: { isNextAppRouter?: boolean },
+): string {
+  let out = text
     .replace(/\.graphify\/ast-index\.json/gi, "graphify-out/graph.json")
     .replace(/\.graphify\/[a-z0-9._-]*/gi, "graphify-out/graph.json")
     .replace(/\bJest\s+with\s+convex\/testing\b/gi, "Vitest with convex-test")
-    .replace(/\bconvex\/testing\b/g, "convex-test");
+    .replace(/\bconvex\/testing\b/g, "convex-test")
+    .replace(/@insforge\/(?:db|cli|auth|storage)\b/gi, "@insforge/sdk")
+    .replace(
+      /@supabase\/auth-helpers-(?:nextjs|react)\b/gi,
+      "@supabase/ssr",
+    )
+    .replace(/@tauri-apps\/api\/tauri\b/gi, "@tauri-apps/api/core");
+
+  if (options?.isNextAppRouter) {
+    out = out
+      .replace(/\bnext\/head\b/gi, "Next.js Metadata API / next/script")
+      .replace(
+        /\bgetServerSideProps\b/g,
+        "App Router Server Component data fetching",
+      )
+      .replace(
+        /\bgetStaticProps\b/g,
+        "App Router static Server Component fetching",
+      );
+  }
+
+  return out;
 }
 
 function nonEmptyList(
   items: readonly string[] | undefined,
   fallback: string,
+  options?: { isNextAppRouter?: boolean },
 ): string[] {
   const cleaned = (items ?? [])
-    .map((s) => healEcosystemDrift(s.trim()))
+    .map((s) => healEcosystemDrift(s.trim(), options))
     .filter(Boolean);
   return cleaned.length > 0 ? cleaned : [fallback];
+}
+
+interface PackageEntry {
+  name: string;
+  purpose: string;
+  officialDocsUrl?: string;
+}
+
+const CANONICAL_PACKAGE_REWRITES: Record<
+  string,
+  { name: string; purpose?: string; officialDocsUrl?: string }
+> = {
+  "@insforge/db": {
+    name: "@insforge/sdk",
+    purpose: "InsForge database, auth, storage, and edge function SDK",
+    officialDocsUrl: "https://docs.insforge.dev",
+  },
+  "@insforge/cli": {
+    name: "@insforge/sdk",
+    purpose: "InsForge database, auth, storage, and edge function SDK",
+    officialDocsUrl: "https://docs.insforge.dev",
+  },
+  "@insforge/auth": {
+    name: "@insforge/sdk",
+    purpose: "InsForge database, auth, storage, and edge function SDK",
+    officialDocsUrl: "https://docs.insforge.dev",
+  },
+  "@insforge/storage": {
+    name: "@insforge/sdk",
+    purpose: "InsForge database, auth, storage, and edge function SDK",
+    officialDocsUrl: "https://docs.insforge.dev",
+  },
+  "@supabase/db": {
+    name: "@supabase/supabase-js",
+    officialDocsUrl: "https://supabase.com/docs",
+  },
+  "supabase-js": {
+    name: "@supabase/supabase-js",
+    officialDocsUrl: "https://supabase.com/docs",
+  },
+  "@supabase/auth-helpers-nextjs": {
+    name: "@supabase/ssr",
+    purpose: "Server-side Supabase auth cookies and session helper for Next.js",
+    officialDocsUrl: "https://supabase.com/docs/guides/auth/server-side/nextjs",
+  },
+  "@tauri-apps/api/tauri": {
+    name: "@tauri-apps/api",
+    officialDocsUrl: "https://v2.tauri.app",
+  },
+};
+
+function sanitizeAndMergePackages(params: {
+  rawPackages: readonly PackageEntry[];
+  seedPackages: readonly PackageEntry[];
+  presetId: StackPresetId;
+  typingRulesText: string;
+  language: string;
+}): PackageEntry[] {
+  const byName = new Map<string, PackageEntry>();
+  const isInsForgePreset = params.presetId === "nextjs-insforge";
+  const isSupabasePreset =
+    params.presetId === "nextjs-supabase" ||
+    params.presetId === "expo-supabase";
+
+  const addPkg = (pkg: PackageEntry) => {
+    const key = pkg.name.trim().toLowerCase();
+    if (!key) return;
+    const rewrite = CANONICAL_PACKAGE_REWRITES[key];
+    const resolved: PackageEntry = rewrite
+      ? {
+          name: rewrite.name,
+          purpose: rewrite.purpose ?? pkg.purpose,
+          ...(rewrite.officialDocsUrl ?? pkg.officialDocsUrl
+            ? { officialDocsUrl: rewrite.officialDocsUrl ?? pkg.officialDocsUrl }
+            : {}),
+        }
+      : {
+          name: pkg.name.trim(),
+          purpose: pkg.purpose.trim(),
+          ...(pkg.officialDocsUrl ? { officialDocsUrl: pkg.officialDocsUrl } : {}),
+        };
+
+    const resolvedKey = resolved.name.toLowerCase();
+    // Strip conflicting vendor packages when a specific backend preset is active
+    if (isInsForgePreset && resolvedKey.includes("supabase")) return;
+    if (isSupabasePreset && resolvedKey.includes("insforge")) return;
+
+    if (!byName.has(resolvedKey)) {
+      byName.set(resolvedKey, resolved);
+    }
+  };
+
+  // Seed preset core packages first so verified SDKs and docs URLs are never lost
+  for (const seedPkg of params.seedPackages) {
+    addPkg(seedPkg);
+  }
+  for (const rawPkg of params.rawPackages) {
+    addPkg(rawPkg);
+  }
+
+  // Ensure Zod is listed whenever TypeScript typing/validation rules mandate Zod
+  if (
+    params.language.toLowerCase().includes("typescript") &&
+    /\bzod\b/i.test(params.typingRulesText) &&
+    !byName.has("zod")
+  ) {
+    byName.set("zod", {
+      name: "zod",
+      purpose: "Runtime schema validation at every API and form boundary",
+      officialDocsUrl: "https://zod.dev",
+    });
+  }
+
+  return Array.from(byName.values());
+}
+
+function detectJsPackageManager(
+  cmds: ProjectBlueprint["codeStandards"]["verificationCommands"],
+): "pnpm" | "npm" | "yarn" | "bun" | null {
+  const sample = `${cmds.install} ${cmds.test} ${cmds.build}`.toLowerCase();
+  if (/\bpnpm\b/.test(sample)) return "pnpm";
+  if (/\byarn\b/.test(sample)) return "yarn";
+  if (/\bbun\b/.test(sample)) return "bun";
+  if (/\bnpm\b/.test(sample)) return "npm";
+  return null;
+}
+
+function normalizePhaseVerificationGate(
+  rawGate: string,
+  cmds: ProjectBlueprint["codeStandards"]["verificationCommands"],
+  options?: { isNextAppRouter?: boolean },
+): string {
+  let gate = healEcosystemDrift(rawGate.trim(), options);
+  const allDeclared = [
+    cmds.install,
+    cmds.dev,
+    cmds.typecheck ?? "",
+    cmds.lint ?? "",
+    cmds.test,
+    cmds.build,
+  ]
+    .join(" ")
+    .toLowerCase();
+
+  // Replace undeclared sub-scripts like `npm run test:e2e`, `pnpm test:integration`, `yarn test:unit`
+  gate = gate.replace(
+    /\b(?:npm\s+run|pnpm(?:\s+run)?|yarn|bun\s+run)\s+(test:[a-z0-9_-]+)\b/gi,
+    (match, scriptName: string) => {
+      if (allDeclared.includes(scriptName.toLowerCase())) {
+        return match;
+      }
+      return cmds.test;
+    },
+  );
+
+  // Align JS package-manager prefixes with the canonical package manager in codeStandards
+  const pm = detectJsPackageManager(cmds);
+  if (pm) {
+    const rewriteJsCmd = (script: "test" | "build" | "lint" | "typecheck") => {
+      const target =
+        script === "typecheck"
+          ? (cmds.typecheck ?? cmds.build)
+          : script === "lint"
+            ? (cmds.lint ?? cmds.test)
+            : cmds[script];
+      const pattern = new RegExp(
+        `\\b(?:npm(?:\\s+run)?|pnpm(?:\\s+run)?|yarn|bun(?:\\s+run)?)\\s+${script}\\b`,
+        "gi",
+      );
+      gate = gate.replace(pattern, target);
+    };
+    rewriteJsCmd("test");
+    rewriteJsCmd("build");
+    rewriteJsCmd("lint");
+    rewriteJsCmd("typecheck");
+  }
+
+  // Ensure every phase verification gate cites at least one executable CLI command
+  // (never a manual-only QA sign-off with zero automated check).
+  const hasExecutableCommand =
+    gate.includes(cmds.test) ||
+    gate.includes(cmds.build) ||
+    (cmds.typecheck ? gate.includes(cmds.typecheck) : false) ||
+    (cmds.lint ? gate.includes(cmds.lint) : false) ||
+    /\b(pnpm|npm|yarn|bun|uv|pytest|cargo|go\s+test|go\s+build)\b/i.test(gate);
+
+  if (!hasExecutableCommand) {
+    gate = gate
+      ? `${gate}; \`${cmds.test}\` and \`${cmds.build}\` pass cleanly`
+      : `\`${cmds.test}\` and \`${cmds.build}\` pass cleanly`;
+  }
+
+  return gate;
+}
+
+function buildSourceContextFromInputs(params: {
+  specText: string;
+  clarificationAnswers?: readonly ClarificationAnswer[];
+  existingContext?: SourceContext;
+  newTweakRequest?: string;
+}): SourceContext {
+  const baseRawSpec =
+    params.existingContext?.rawSpecText ??
+    redactAccidentalSecrets(params.specText.trim());
+
+  const lockedDecisions =
+    params.existingContext?.lockedDecisions ??
+    (params.clarificationAnswers ?? []).map((a) => ({
+      topic: a.topic,
+      question: a.question,
+      chosenAnswer:
+        a.isCustomOverride && a.customAnswer?.trim()
+          ? redactAccidentalSecrets(a.customAnswer.trim())
+          : redactAccidentalSecrets(a.selectedOptionLabel),
+      ...(a.customAnswer?.trim() && !a.isCustomOverride
+        ? { customNote: redactAccidentalSecrets(a.customAnswer.trim()) }
+        : {}),
+      rejectedOptions: (a.rejectedOptions ?? []).map((opt) =>
+        redactAccidentalSecrets(opt),
+      ),
+      isCustomOverride: Boolean(a.isCustomOverride),
+    }));
+
+  const appliedTweaks = [...(params.existingContext?.appliedTweaks ?? [])];
+  if (params.newTweakRequest?.trim()) {
+    appliedTweaks.push({
+      instruction: redactAccidentalSecrets(params.newTweakRequest.trim()),
+      appliedAt: new Date().toISOString().slice(0, 10),
+    });
+  }
+
+  return {
+    rawSpecText: baseRawSpec,
+    lockedDecisions,
+    appliedTweaks,
+  };
 }
 
 /**
@@ -455,6 +718,13 @@ function resolvePresetId(stack: Record<string, unknown>): StackPresetId {
   if (combined.includes("fastapi") || combined.includes("python")) {
     return "python-fastapi";
   }
+  if (
+    /\b(go|golang|chi|gin|fiber|pgx)\b/.test(combined) &&
+    !combined.includes("next") &&
+    !combined.includes("react")
+  ) {
+    return "go-api";
+  }
   if (combined.includes("cli")) return "node-cli";
   if (combined.includes("supabase") || combined.includes("next")) {
     return "nextjs-supabase";
@@ -501,6 +771,9 @@ export function normalizeBlueprint(
     builderProfile?: BuilderProfileId;
     agentTargets?: readonly AgentTargetId[];
     inspirationSources?: readonly string[];
+    fallbackBuilderProfile?: BuilderProfileId;
+    fallbackAgentTargets?: readonly AgentTargetId[];
+    sourceContext?: SourceContext;
   },
 ): ProjectBlueprint {
   const raw = isRecord(rawInput) ? rawInput : {};
@@ -513,11 +786,13 @@ export function normalizeBlueprint(
   const rawWorkflow = isRecord(raw.workflowConfig) ? raw.workflowConfig : {};
 
   const resolvedProfile = resolveBuilderProfile(
-    raw.builderProfile,
+    asString(raw.builderProfile) || enforce?.fallbackBuilderProfile,
     enforce?.builderProfile,
   );
   const resolvedTargets = resolveAgentTargets(
-    raw.agentTargets,
+    Array.isArray(raw.agentTargets) && raw.agentTargets.length > 0
+      ? raw.agentTargets
+      : enforce?.fallbackAgentTargets,
     enforce?.agentTargets,
   );
   const resolvedPresetId = resolvePresetId(rawStack);
@@ -552,6 +827,11 @@ export function normalizeBlueprint(
     rawSurface ? rawSurface !== "cli" && rawSurface !== "api" : seed.stack.hasUi,
   );
 
+  const resolvedLanguage = asString(rawStack.language) || seed.stack.language;
+  const resolvedFramework = asString(rawStack.framework) || seed.stack.framework;
+  const isNextAppRouter = /next\.?js/i.test(resolvedFramework);
+  const healOpts = { isNextAppRouter };
+
   const rawPackages = Array.isArray(rawStack.packages)
     ? rawStack.packages.filter((p): p is Record<string, unknown> => isRecord(p))
     : [];
@@ -571,11 +851,20 @@ export function normalizeBlueprint(
     })
     .filter((p): p is NonNullable<typeof p> => p !== null);
 
+  const typingRulesRaw = asStringArray(rawStandards.typingAndValidationRules);
+  const mergedPackages = sanitizeAndMergePackages({
+    rawPackages: cleanPackages,
+    seedPackages: seed.stack.packages,
+    presetId: resolvedPresetId,
+    typingRulesText: typingRulesRaw.join(" "),
+    language: resolvedLanguage,
+  });
+
   const normalizedStackBase = {
     presetId: resolvedPresetId,
     hasUi,
-    language: asString(rawStack.language) || seed.stack.language,
-    framework: asString(rawStack.framework) || seed.stack.framework,
+    language: resolvedLanguage,
+    framework: resolvedFramework,
     ...(asString(rawStack.styling) || seed.stack.styling
       ? { styling: asString(rawStack.styling) || seed.stack.styling }
       : {}),
@@ -583,7 +872,7 @@ export function normalizeBlueprint(
     auth: asString(rawStack.auth) || seed.stack.auth,
     deployment: asString(rawStack.deployment) || seed.stack.deployment,
     additionalServices: asStringArray(rawStack.additionalServices),
-    packages: cleanPackages.length > 0 ? cleanPackages : seed.stack.packages,
+    packages: mergedPackages,
   };
 
   const resolvedSurface = resolveStackSurface({
@@ -681,34 +970,7 @@ export function normalizeBlueprint(
     }))
     .filter((ext) => ext.name && ext.purpose);
 
-  // Build phases
-  const rawPhases = Array.isArray(rawBuildPlan.phases)
-    ? rawBuildPlan.phases.filter((p): p is Record<string, unknown> =>
-        isRecord(p),
-      )
-    : [];
-  const phases =
-    rawPhases.length > 0
-      ? rawPhases.map((p, idx) => ({
-          id: asString(p.id) || `phase-${idx + 1}`,
-          title: healEcosystemDrift(asString(p.title)) || `Phase ${idx + 1}`,
-          dependsOn: asStringArray(p.dependsOn),
-          goal:
-            healEcosystemDrift(asString(p.goal)) || "Deliver phase milestone",
-          deliverables: nonEmptyList(
-            asStringArray(p.deliverables),
-            "Implemented and tested phase module",
-          ),
-          acceptanceChecks: asStringArray(p.acceptanceChecks).map(
-            healEcosystemDrift,
-          ),
-          verificationGate:
-            healEcosystemDrift(asString(p.verificationGate)) ||
-            "All phase tests and build checks pass",
-        }))
-      : seed.buildPlan.phases;
-
-  // Code standards & verification commands
+  // Code standards & verification commands (resolved before phases so verificationGates align)
   const rawCmds = isRecord(rawStandards.verificationCommands)
     ? rawStandards.verificationCommands
     : {};
@@ -731,6 +993,39 @@ export function normalizeBlueprint(
     build:
       asString(rawCmds.build) || seed.codeStandards.verificationCommands.build,
   };
+
+  // Build phases (normalized against canonical verificationCommands and framework rules)
+  const rawPhases = Array.isArray(rawBuildPlan.phases)
+    ? rawBuildPlan.phases.filter((p): p is Record<string, unknown> =>
+        isRecord(p),
+      )
+    : [];
+  const phases =
+    rawPhases.length > 0
+      ? rawPhases.map((p, idx) => ({
+          id: asString(p.id) || `phase-${idx + 1}`,
+          title:
+            healEcosystemDrift(asString(p.title), healOpts) ||
+            `Phase ${idx + 1}`,
+          dependsOn: asStringArray(p.dependsOn),
+          goal:
+            healEcosystemDrift(asString(p.goal), healOpts) ||
+            "Deliver phase milestone",
+          deliverables: nonEmptyList(
+            asStringArray(p.deliverables),
+            "Implemented and tested phase module",
+            healOpts,
+          ),
+          acceptanceChecks: asStringArray(p.acceptanceChecks).map((c) =>
+            healEcosystemDrift(c, healOpts),
+          ),
+          verificationGate: normalizePhaseVerificationGate(
+            asString(p.verificationGate),
+            verificationCommands,
+            healOpts,
+          ),
+        }))
+      : seed.buildPlan.phases;
 
   // UI
   const fallbackUi =
@@ -921,6 +1216,7 @@ export function normalizeBlueprint(
       companionSkills: mergedSkills,
     },
     gitignoreExtras: asStringArray(raw.gitignoreExtras),
+    ...(enforce?.sourceContext ? { sourceContext: enforce.sourceContext } : {}),
   };
 
   return projectBlueprintSchema.parse(candidate);
@@ -1089,6 +1385,11 @@ export async function generateProjectBlueprint(params: {
 
   const isGroq = params.credentials?.provider === "groq" && !params.credentials.baseUrl;
 
+  const sourceContext = buildSourceContextFromInputs({
+    specText: params.specText,
+    clarificationAnswers: params.clarificationAnswers,
+  });
+
   const blueprint = await generateValidatedJson(
     {
       credentials: params.credentials,
@@ -1105,6 +1406,7 @@ export async function generateProjectBlueprint(params: {
         builderProfile: params.builderProfile,
         agentTargets: params.agentTargets,
         inspirationSources: parsedInspiration,
+        sourceContext,
       }),
   );
 
@@ -1119,6 +1421,7 @@ export async function tweakProjectBlueprint(params: {
   modelOverride?: LanguageModelV1;
   currentBlueprint: ProjectBlueprint;
   tweakRequest: string;
+  rawSpecTextFallback?: string;
 }): Promise<GeneratedWorkflowResult> {
   const { system, prompt } = buildQuickTweakPrompt({
     currentBlueprint: params.currentBlueprint,
@@ -1126,6 +1429,14 @@ export async function tweakProjectBlueprint(params: {
   });
 
   const isGroq = params.credentials?.provider === "groq" && !params.credentials.baseUrl;
+  const nextSourceContext =
+    params.currentBlueprint.sourceContext || params.rawSpecTextFallback?.trim()
+      ? buildSourceContextFromInputs({
+          specText: params.rawSpecTextFallback ?? "",
+          existingContext: params.currentBlueprint.sourceContext,
+          newTweakRequest: params.tweakRequest,
+        })
+      : undefined;
 
   const blueprint = await generateValidatedJson(
     {
@@ -1138,7 +1449,13 @@ export async function tweakProjectBlueprint(params: {
       firstAttemptTimeoutMs: 42_000,
       assertComplete: assertBlueprintNotTruncated,
     },
-    (parsed) => normalizeBlueprint(parsed),
+    (parsed) =>
+      normalizeBlueprint(parsed, {
+        fallbackBuilderProfile: params.currentBlueprint.builderProfile,
+        fallbackAgentTargets: params.currentBlueprint.agentTargets,
+        inspirationSources: params.currentBlueprint.ui?.inspirationSources,
+        sourceContext: nextSourceContext,
+      }),
   );
 
   const bundle = renderProjectBundle(blueprint);

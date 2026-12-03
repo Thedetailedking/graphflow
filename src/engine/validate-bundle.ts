@@ -287,7 +287,11 @@ export function validateGeneratedBundle(
 
   let refsValid = true;
   for (const file of bundle.files) {
-    if (!file.path.endsWith(".md")) continue;
+    // Skip verbatim user spec archive: user-supplied PRDs may legitimately mention arbitrary
+    // example filenames or slash tokens not part of the generated workflow template.
+    if (!file.path.endsWith(".md") || file.path === "context/source-spec.md") {
+      continue;
+    }
 
     for (const match of file.content.matchAll(BACKTICK_PATH_REGEX)) {
       const refPath = match[1];
@@ -589,6 +593,7 @@ export function validateGeneratedBundle(
 
   if (usesInsForge && !usesSupabase) {
     for (const file of bundle.files) {
+      if (file.path === "context/source-spec.md") continue;
       if (/\bsupabase\b/i.test(file.content)) {
         stackClean = false;
         issues.push({
@@ -601,6 +606,7 @@ export function validateGeneratedBundle(
     }
   } else if (usesSupabase && !usesInsForge) {
     for (const file of bundle.files) {
+      if (file.path === "context/source-spec.md") continue;
       if (/\binsforge\b/i.test(file.content)) {
         stackClean = false;
         issues.push({
@@ -614,6 +620,115 @@ export function validateGeneratedBundle(
   }
   if (stackClean) {
     passedChecks.push("Zero conflicting backend/provider references across bundle");
+  }
+
+  // 7. Source-spec archive consistency, verified SDK guard & verification gate alignment
+  let groundingValid = true;
+
+  const hasSourceSpecFile = fileMap.has("context/source-spec.md");
+  if (bundle.blueprint.sourceContext && !hasSourceSpecFile) {
+    groundingValid = false;
+    issues.push({
+      code: "MISSING_SOURCE_SPEC_ARCHIVE",
+      severity: "error",
+      filePath: "context/source-spec.md",
+      message:
+        "blueprint.sourceContext is present, but context/source-spec.md was not generated.",
+    });
+  } else if (!bundle.blueprint.sourceContext && hasSourceSpecFile) {
+    groundingValid = false;
+    issues.push({
+      code: "UNEXPECTED_SOURCE_SPEC_ARCHIVE",
+      severity: "error",
+      filePath: "context/source-spec.md",
+      message:
+        "context/source-spec.md was generated even though blueprint.sourceContext is absent.",
+    });
+  }
+
+  const HALLUCINATED_SDK_PATTERNS: { pattern: RegExp; replacement: string }[] =
+    [
+      {
+        pattern: /@insforge\/(?:db|cli|auth|storage)\b/i,
+        replacement: "@insforge/sdk",
+      },
+      {
+        pattern: /@supabase\/auth-helpers-(?:nextjs|react)\b/i,
+        replacement: "@supabase/ssr",
+      },
+      {
+        pattern: /@tauri-apps\/api\/tauri\b/i,
+        replacement: "@tauri-apps/api/core",
+      },
+    ];
+
+  const isNextAppRouter = /next\.?js/i.test(bundle.blueprint.stack.framework);
+  for (const checkPath of [
+    "context/library-docs.md",
+    "context/architecture.md",
+    "context/build-plan.md",
+    "context/code-standards.md",
+  ]) {
+    const file = fileMap.get(checkPath);
+    if (!file) continue;
+
+    for (const { pattern, replacement } of HALLUCINATED_SDK_PATTERNS) {
+      if (pattern.test(file.content)) {
+        groundingValid = false;
+        issues.push({
+          code: "HALLUCINATED_OR_DEPRECATED_SDK",
+          severity: "error",
+          filePath: checkPath,
+          message: `${checkPath} references an unverified or deprecated package matching ${pattern.source}; use ${replacement} instead.`,
+        });
+      }
+    }
+
+    if (isNextAppRouter && /\bnext\/head\b/i.test(file.content)) {
+      groundingValid = false;
+      issues.push({
+        code: "LEGACY_NEXT_PAGES_API",
+        severity: "error",
+        filePath: checkPath,
+        message: `${checkPath} references legacy Pages Router 'next/head' in a Next.js App Router project.`,
+      });
+    }
+  }
+
+  // Verify build-plan phase verification gates do not reference undeclared npm/pnpm test:* scripts
+  const cmds = bundle.blueprint.codeStandards.verificationCommands;
+  const declaredCmdText = [
+    cmds.install,
+    cmds.dev,
+    cmds.typecheck ?? "",
+    cmds.lint ?? "",
+    cmds.test,
+    cmds.build,
+  ]
+    .join(" ")
+    .toLowerCase();
+
+  for (const phase of bundle.blueprint.buildPlan.phases) {
+    for (const match of phase.verificationGate.matchAll(
+      /\b(?:npm\s+run|pnpm(?:\s+run)?|yarn|bun\s+run)\s+(test:[a-z0-9_-]+)\b/gi,
+    )) {
+      const subScript = match[1]?.toLowerCase();
+      if (subScript && !declaredCmdText.includes(subScript)) {
+        groundingValid = false;
+        issues.push({
+          code: "UNDECLARED_VERIFICATION_SCRIPT",
+          severity: "error",
+          filePath: "context/build-plan.md",
+          message: `Phase '${phase.id}' verificationGate references '${match[0]}', which is not declared in context/code-standards.md.`,
+        });
+      }
+    }
+  }
+
+  if (groundingValid) {
+    passedChecks.push(
+      "Source-spec archive, verified SDK names, framework APIs & phase verification gates validated",
+    );
   }
 
   const errorCount = issues.filter((i) => i.severity === "error").length;

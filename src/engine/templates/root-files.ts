@@ -77,6 +77,10 @@ export function renderStartHereMd(blueprint: ProjectBlueprint): string {
     ? "\n- `CLAUDE.md` is strictly `@AGENTS.md` and `.claude/skills/` mirrors `.agents/skills/` so Claude Code and T3 Code never drift from `AGENTS.md`."
     : "";
 
+  const sourceSpecRow = blueprint.sourceContext
+    ? "| `context/source-spec.md` _(Reference Archive)_ | Your verbatim original spec & locked Q&A decisions; read selectively when `/architect` plans a phase |\n"
+    : "";
+
   return `# Start Here — ${blueprint.project.name}
 
 > **${blueprint.project.tagline}**
@@ -125,7 +129,7 @@ ${uiCommandRow ? `${uiCommandRow}\n` : ""}
 |---|---|
 | \`AGENTS.md\` | Main instruction router, project rules, and automatic quality checks |
 | \`context/project-overview.md\` | Product purpose, user roles, core workflows, edge cases & acceptance checks |
-| \`context/architecture.md\` | Folder layout, system boundaries, auth model, and security rules |
+${sourceSpecRow}| \`context/architecture.md\` | Folder layout, system boundaries, auth model, and security rules |
 | \`context/build-plan.md\` | Milestone-by-milestone roadmap and phase acceptance gates |
 | \`context/code-standards.md\` | Coding rules, comment hygiene & exact test/build commands |
 | \`context/library-docs.md\` | Approved packages and integration boundaries |
@@ -184,6 +188,18 @@ Before using changing Next.js App Router APIs (caching, async \`params\`/\`searc
     ? "\n- `CLAUDE.md` is strictly `@AGENTS.md` and `.claude/skills/` mirrors `.agents/skills/`. Keep all durable instructions in `AGENTS.md` and `context/`."
     : "";
 
+  const sourceSpecSelectiveBullet = blueprint.sourceContext
+    ? "\n- **Selective Reference Archive (`context/source-spec.md`):** Do **not** load `context/source-spec.md` on routine isolated edits. Consult only the relevant section(s) when `/architect` drafts a phase/feature blueprint, when `/review` audits milestone completeness, or when exact copy, pricing, field lists, or edge-case criteria are needed."
+    : "";
+
+  const sourceSpecMapLine = blueprint.sourceContext
+    ? "\n- `context/source-spec.md` — Verbatim original specification & locked discovery decisions *(consult selectively during `/architect` & milestone `/review`—never load on every turn)*"
+    : "";
+
+  const sourceSpecAuthorityLine = blueprint.sourceContext
+    ? "\n   - Granular details in `context/source-spec.md` supplement `context/project-overview.md` when blueprinting features, but any newer locked decision in `context/*` or approved blueprint overrides conflicting raw spec wording."
+    : "";
+
   return `# ${blueprint.project.name} — Agent Instructions
 
 This repository holds durable project context in \`context/\`. Route every task to the owning context files below and enforce these operating invariants before modifying code.${claudeSyncNote}
@@ -194,12 +210,12 @@ This repository holds durable project context in \`context/\`. Route every task 
 
 Load **only** the \`context/\` files relevant to the current task:
 - Read product, architecture, code-standards, and \`context/lessons.md\` context matching the modules you touch.
-- Read \`context/build-plan.md\` when phase sequencing or milestone scope matters.
+- Read \`context/build-plan.md\` when phase sequencing or milestone scope matters.${sourceSpecSelectiveBullet}
 - Keep unrelated context out of the window so attention stays sharp on active requirements.
 
 ## 2. Context Map
 
-- \`context/project-overview.md\` — Product purpose, roles, business rules, workflows, edge cases, and acceptance checks
+- \`context/project-overview.md\` — Product purpose, roles, business rules, workflows, edge cases, and acceptance checks${sourceSpecMapLine}
 - \`context/architecture.md\` — System boundaries, folder layout, workspace/auth model, and security invariants
 - \`context/build-plan.md\` — Intended milestone sequence (expand active phases via \`/graph\` → \`/architect\`)
 - \`context/code-standards.md\` — Stack conventions, CLI-verifiable seams, comment hygiene, and exact verification commands
@@ -215,7 +231,7 @@ ${uiContextMap ? `${uiContextMap}\n` : ""}- \`memory.md\` — Temporary session 
 
 1. **The user's current explicit instruction.**
 2. **The approved feature blueprint** in \`context/blueprints/\`.
-3. **Applicable project context** (\`context/architecture.md\`, \`context/code-standards.md\`, \`context/library-docs.md\`, \`context/lessons.md\`${blueprint.stack.hasUi ? ", `context/ui-tokens.md`, `context/ui-rules.md`, `context/ui-registry.md`" : ""}).
+3. **Applicable project context** (\`context/architecture.md\`, \`context/code-standards.md\`, \`context/library-docs.md\`, \`context/lessons.md\`${blueprint.stack.hasUi ? ", `context/ui-tokens.md`, `context/ui-rules.md`, `context/ui-registry.md`" : ""}).${sourceSpecAuthorityLine}
 4. **Local project workflow skills** (\`.agents/skills/*\`).
 5. **External companion skills** (\`ponytail\`, \`graphify\`, and user-installed specialists).
 

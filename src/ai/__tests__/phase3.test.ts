@@ -723,4 +723,190 @@ Hope this helps!`;
       ),
     ).toBe(true);
   });
+
+  it("archives verbatim spec + locked decisions into context/source-spec.md with secret redaction, selective pointers, and zero false-positive vendor conflicts", async () => {
+    const seed = createBlueprintFromPreset({
+      projectName: "Brand Platform",
+      tagline: "Portfolio and publishing platform",
+      overview: "Next.js + InsForge platform.",
+      presetId: "nextjs-insforge",
+      builderProfile: "first-time",
+      agentTargets: ["t3-code", "antigravity"],
+    });
+
+    const rawSpec = [
+      "# PRD",
+      "Mentorship price: ₦100,000 per person.",
+      "Initially considered Supabase vs InsForge.",
+      "Accidental key gsk_1234567890abcdefghijklmnop should be redacted.",
+    ].join("\n");
+
+    const generated = await generateProjectBlueprint({
+      modelOverride: createJsonMockModel(seed),
+      specText: rawSpec,
+      builderProfile: "first-time",
+      agentTargets: ["t3-code", "antigravity"],
+      clarificationAnswers: [
+        {
+          questionId: "q1",
+          topic: "Backend",
+          question: "Which backend?",
+          selectedOptionLabel: "InsForge",
+          rejectedOptions: ["Supabase"],
+        },
+      ],
+    });
+
+    expect(generated.validation.valid).toBe(true);
+    const sourceSpec = generated.bundle.files.find(
+      (f) => f.path === "context/source-spec.md",
+    );
+    expect(sourceSpec).toBeDefined();
+    expect(sourceSpec?.content).toContain("₦100,000 per person");
+    expect(sourceSpec?.content).toContain("**Chosen:** InsForge");
+    expect(sourceSpec?.content).toContain("Supabase");
+    expect(sourceSpec?.content).not.toContain("gsk_1234567890abcdefghijklmnop");
+    expect(sourceSpec?.content).toContain("<REDACTED_SECRET>");
+
+    const agentsMd = generated.bundle.files.find((f) => f.path === "AGENTS.md");
+    const architectSkill = generated.bundle.files.find(
+      (f) => f.path === ".agents/skills/architect/SKILL.md",
+    );
+    const reviewSkill = generated.bundle.files.find(
+      (f) => f.path === ".agents/skills/review/SKILL.md",
+    );
+    expect(agentsMd?.content).toContain("context/source-spec.md");
+    expect(agentsMd?.content).toContain("Do **not** load `context/source-spec.md` on routine isolated edits");
+    expect(architectSkill?.content).toContain("context/source-spec.md");
+    expect(reviewSkill?.content).toContain("context/source-spec.md");
+  });
+
+  it("heals hallucinated SDKs, legacy next/head, undeclared test:* phase gates, and resolves go-api cleanly across presets", async () => {
+    const dirtyInsForge = createBlueprintFromPreset({
+      projectName: "InsForge App",
+      tagline: "Modern web app",
+      overview: "App on InsForge.",
+      presetId: "nextjs-insforge",
+      builderProfile: "experienced",
+      agentTargets: ["vscode"],
+    });
+
+    const llmOutput = {
+      ...dirtyInsForge,
+      stack: {
+        ...dirtyInsForge.stack,
+        packages: [
+          { name: "@insforge/db", purpose: "DB client", officialDocsUrl: "https://insforge.com/docs/db" },
+          { name: "@insforge/cli", purpose: "CLI", officialDocsUrl: "https://insforge.com/docs/cli" },
+          { name: "resend", purpose: "Email", officialDocsUrl: "https://resend.com/docs" },
+        ],
+      },
+      buildPlan: {
+        phases: [
+          {
+            id: "phase-1",
+            title: "Core",
+            dependsOn: [],
+            goal: "Setup",
+            deliverables: ["Inject analytics via next/head", "Wire @insforge/db client"],
+            acceptanceChecks: ["App renders"],
+            verificationGate: "Run npm run test:e2e and npm run build",
+          },
+          {
+            id: "phase-2",
+            title: "Launch",
+            dependsOn: ["phase-1"],
+            goal: "Polish",
+            deliverables: ["Verify flows"],
+            acceptanceChecks: ["Checks pass"],
+            verificationGate: "Manual QA checklist completed and signed off",
+          },
+        ],
+      },
+    };
+
+    const generated = await generateProjectBlueprint({
+      modelOverride: createJsonMockModel(llmOutput),
+      specText: "Modern Next.js + InsForge platform with Resend email.",
+      builderProfile: "experienced",
+      agentTargets: ["vscode"],
+      clarificationAnswers: [],
+    });
+
+    expect(generated.validation.valid).toBe(true);
+    const pkgNames = generated.blueprint.stack.packages.map((p) => p.name);
+    expect(pkgNames).toContain("@insforge/sdk");
+    expect(pkgNames).toContain("zod");
+    expect(pkgNames).toContain("resend");
+    expect(pkgNames).not.toContain("@insforge/db");
+    expect(pkgNames).not.toContain("@insforge/cli");
+
+    const buildPlanMd = generated.bundle.files.find(
+      (f) => f.path === "context/build-plan.md",
+    );
+    expect(buildPlanMd?.content).not.toContain("next/head");
+    expect(buildPlanMd?.content).not.toContain("@insforge/db");
+    expect(buildPlanMd?.content).not.toContain("test:e2e");
+    expect(generated.blueprint.buildPlan.phases[0]?.verificationGate).toContain("pnpm test");
+    expect(generated.blueprint.buildPlan.phases[1]?.verificationGate).toContain("pnpm test");
+
+    // Verify go-api preset resolution no longer falls back to custom/TypeScript
+    const goBlueprint = normalizeBlueprint({
+      project: { name: "Order Service", tagline: "Go HTTP API", overview: "Fast Go API" },
+      stack: { language: "Go 1.23", framework: "Chi router", database: "PostgreSQL pgx" },
+    });
+    expect(goBlueprint.stack.presetId).toBe("go-api");
+    expect(goBlueprint.stack.surface).toBe("api");
+    expect(goBlueprint.stack.hasUi).toBe(false);
+  });
+
+  it("preserves sourceContext, appends appliedTweaks, and keeps builderProfile/agentTargets during Quick Tweaks", async () => {
+    const seed = createBlueprintFromPreset({
+      projectName: "ShopSync",
+      tagline: "Inventory sync",
+      overview: "Web app for inventory.",
+      presetId: "nextjs-supabase",
+      builderProfile: "first-time",
+      agentTargets: ["t3-code", "antigravity"],
+      inspirationSources: ["https://linear.app"],
+    });
+
+    const initial = await generateProjectBlueprint({
+      modelOverride: createJsonMockModel(seed),
+      specText: "Inventory sync app with barcode scanning and low-stock alerts.",
+      builderProfile: "first-time",
+      agentTargets: ["t3-code", "antigravity"],
+      clarificationAnswers: [],
+      inspirationSources: ["https://linear.app"],
+    });
+
+    // Simulate a smaller LLM omitting agentTargets & builderProfile during tweak
+    const { agentTargets: _a, builderProfile: _b, sourceContext: _s, ...partialTweakJson } =
+      initial.blueprint;
+    void _a;
+    void _b;
+    void _s;
+
+    const tweaked = await tweakProjectBlueprint({
+      modelOverride: createJsonMockModel(partialTweakJson),
+      currentBlueprint: initial.blueprint,
+      tweakRequest: "Add Stripe subscription billing for Pro shops.",
+    });
+
+    expect(tweaked.validation.valid).toBe(true);
+    expect(tweaked.blueprint.builderProfile).toBe("first-time");
+    expect(tweaked.blueprint.agentTargets).toEqual(["t3-code", "antigravity"]);
+    expect(tweaked.blueprint.ui?.inspirationSources).toContain("https://linear.app");
+    expect(tweaked.blueprint.sourceContext?.rawSpecText).toContain("barcode scanning");
+    expect(tweaked.blueprint.sourceContext?.appliedTweaks).toHaveLength(1);
+    expect(tweaked.blueprint.sourceContext?.appliedTweaks[0]?.instruction).toContain(
+      "Stripe subscription billing",
+    );
+
+    const sourceSpec = tweaked.bundle.files.find(
+      (f) => f.path === "context/source-spec.md",
+    );
+    expect(sourceSpec?.content).toContain("Subsequent User Refinements");
+    expect(sourceSpec?.content).toContain("Stripe subscription billing");
+  });
 });

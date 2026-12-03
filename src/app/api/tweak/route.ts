@@ -2,7 +2,10 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { sanitizeAiError, tweakProjectBlueprint } from "@/ai";
 import { projectBlueprintSchema } from "@/domain";
-import { updateUserProjectBlueprint } from "@/lib/insforge/projects";
+import {
+  getUserProjectById,
+  updateUserProjectBlueprint,
+} from "@/lib/insforge/projects";
 import { requireAuthSession, UnauthorizedError } from "@/lib/insforge/server";
 import {
   credentialInputSchema,
@@ -47,10 +50,29 @@ export async function POST(request: Request) {
     );
     rawApiKey = credentials.apiKey;
 
+    let rawSpecTextFallback: string | undefined;
+    if (
+      !parsed.data.currentBlueprint.sourceContext &&
+      parsed.data.projectId
+    ) {
+      try {
+        const existing = await getUserProjectById(
+          session.user.id,
+          parsed.data.projectId,
+        );
+        if (existing?.rawSpecText.trim()) {
+          rawSpecTextFallback = existing.rawSpecText;
+        }
+      } catch {
+        // Non-fatal fallback lookup
+      }
+    }
+
     const result = await tweakProjectBlueprint({
       credentials,
       currentBlueprint: parsed.data.currentBlueprint,
       tweakRequest: parsed.data.tweakRequest,
+      rawSpecTextFallback,
     });
 
     let persistedProjectId: string | null = parsed.data.projectId ?? null;

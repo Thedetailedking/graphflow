@@ -47,11 +47,15 @@ ${wf.steps.map((step, i) => `  ${i + 1}. ${step}`).join("\n")}
     (blueprint.project.businessRules.length > 0 ? 1 : 0) +
     (blueprint.project.assumptionsAndUnknowns.length > 0 ? 1 : 0);
 
+  const sourceSpecPointer = blueprint.sourceContext
+    ? " Full verbatim product wording, granular field lists, pricing, and locked discovery Q&A live in `context/source-spec.md` (consult selectively during `/architect` blueprinting or milestone `/review` rather than every routine turn)."
+    : "";
+
   return `# ${blueprint.project.name} — Project Overview
 
 > **${blueprint.project.tagline}**
 
-This document owns durable product meaning, roles, business rules, observable workflows, edge cases, and scope boundaries. It scales dynamically to preserve every requirement in your specification. Feature-level implementation tasks belong in approved blueprints under \`context/blueprints/\`.
+This document owns durable product meaning, roles, business rules, observable workflows, edge cases, and scope boundaries. It scales dynamically to preserve every requirement in your specification.${sourceSpecPointer} Feature-level implementation tasks belong in approved blueprints under \`context/blueprints/\`.
 
 ---
 
@@ -473,9 +477,61 @@ ${blueprint.stack.hasUi ? "| Global visual tokens & interface rules | `context/u
 `;
 }
 
+function renderSourceSpec(blueprint: ProjectBlueprint): string | null {
+  const source = blueprint.sourceContext;
+  if (!source) {
+    return null;
+  }
+
+  const tweaksSection =
+    source.appliedTweaks.length > 0
+      ? `## 1. Subsequent User Refinements (Highest Priority — Override Earlier Spec Text)\n${source.appliedTweaks
+          .map((t, i) => `${i + 1}. _(${t.appliedAt})_ ${t.instruction}`)
+          .join("\n")}\n\n`
+      : "";
+
+  const decisionsHeadingNum = source.appliedTweaks.length > 0 ? 2 : 1;
+  const decisionsSection =
+    source.lockedDecisions.length > 0
+      ? `## ${decisionsHeadingNum}. Locked Discovery Decisions (Override Conflicting Original Spec Text)\n${source.lockedDecisions
+          .map((d, i) => {
+            const note = d.customNote ? ` _(Note: ${d.customNote})_` : "";
+            const overrideTag = d.isCustomOverride ? " **[Custom Override]**" : "";
+            const rejected =
+              d.rejectedOptions.length > 0
+                ? `\n   - **Explicitly Rejected (Do Not Use):** ${d.rejectedOptions.join(" | ")}`
+                : "";
+            return `${i + 1}. **${d.topic}** — ${d.question}\n   - **Chosen:** ${d.chosenAnswer}${overrideTag}${note}${rejected}`;
+          })
+          .join("\n")}\n\n`
+      : "";
+
+  const rawHeadingNum =
+    1 +
+    (source.appliedTweaks.length > 0 ? 1 : 0) +
+    (source.lockedDecisions.length > 0 ? 1 : 0);
+
+  return `# ${blueprint.project.name} — Verbatim Source Specification & Locked Decisions
+
+> **Selective Reference Archive — Do NOT Load on Every Routine Turn**
+>
+> This file preserves the user's exact original specification, confirmed discovery choices, and subsequent refinements verbatim so fine-grained details (exact copy, pricing, form fields, acceptance tables, and edge cases) are never lost to summarization.
+> - **When to read:** Consult the relevant section(s) selectively when \`/architect\` drafts a new phase or feature blueprint in \`context/blueprints/\`, when \`/review\` audits milestone requirement completeness, or when resolving an ambiguity not spelled out in \`context/project-overview.md\`.
+> - **Authority rule:** Where later user instructions, approved blueprints, \`context/*\` architecture rules, or the **Locked Discovery Decisions / Refinements** below conflict with the raw original specification text, the newer locked decision wins.
+
+---
+
+${tweaksSection}${decisionsSection}## ${rawHeadingNum}. Original Verbatim Specification
+
+${source.rawSpecText}
+`;
+}
+
 export function generateContextFiles(
   blueprint: ProjectBlueprint,
 ): GeneratedFile[] {
+  const sourceSpecContent = renderSourceSpec(blueprint);
+
   return [
     {
       path: "context/project-overview.md",
@@ -484,6 +540,17 @@ export function generateContextFiles(
       description:
         "Dynamically scaled product purpose, roles, business rules, workflows, edge cases, and acceptance checks.",
     },
+    ...(sourceSpecContent
+      ? [
+          {
+            path: "context/source-spec.md",
+            content: sourceSpecContent,
+            kind: "context" as const,
+            description:
+              "Verbatim original specification and locked discovery decisions (consulted selectively during /architect blueprinting and milestone /review).",
+          },
+        ]
+      : []),
     {
       path: "context/architecture.md",
       content: renderArchitecture(blueprint),

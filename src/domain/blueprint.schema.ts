@@ -127,6 +127,43 @@ export const companionSkillSchema = z.object({
   required: z.boolean(),
 });
 
+export const lockedDecisionSchema = z.object({
+  topic: nonEmptyString,
+  question: nonEmptyString,
+  chosenAnswer: nonEmptyString,
+  customNote: z.string().trim().optional(),
+  rejectedOptions: z.array(nonEmptyString).default([]),
+  isCustomOverride: z.boolean().default(false),
+});
+
+export const appliedTweakSchema = z.object({
+  instruction: nonEmptyString,
+  appliedAt: nonEmptyString,
+});
+
+export const sourceContextSchema = z.object({
+  rawSpecText: nonEmptyString,
+  lockedDecisions: z.array(lockedDecisionSchema).default([]),
+  appliedTweaks: z.array(appliedTweakSchema).default([]),
+});
+
+export type LockedDecision = z.infer<typeof lockedDecisionSchema>;
+export type AppliedTweak = z.infer<typeof appliedTweakSchema>;
+export type SourceContext = z.infer<typeof sourceContextSchema>;
+
+/**
+ * Redacts obvious accidentally-pasted API keys, tokens, or DB credentials
+ * before archiving user specification text into `context/source-spec.md`.
+ */
+export function redactAccidentalSecrets(text: string): string {
+  return text
+    .replace(/\b(?:sk-ant-|sk-or-v1-|sk-proj-|sk-)[A-Za-z0-9_-]{16,}\b/g, "<REDACTED_SECRET>")
+    .replace(/\b(?:gsk_|ghp_|gho_|github_pat_|re_|ik_|pk_live_|sk_live_)[A-Za-z0-9_-]{16,}\b/g, "<REDACTED_SECRET>")
+    .replace(/\bAIza[0-9A-Za-z_-]{24,}\b/g, "<REDACTED_SECRET>")
+    .replace(/(postgres(?:ql)?:\/\/[^:\s/]+:)[^@\s]+(@)/gi, "$1<REDACTED_SECRET>$2")
+    .replace(/(Bearer\s+)[A-Za-z0-9._-]{24,}/gi, "$1<REDACTED_SECRET>");
+}
+
 export const projectBlueprintSchema = z
   .object({
     schemaVersion: z.literal("1.0"),
@@ -240,6 +277,7 @@ export const projectBlueprintSchema = z
       companionSkills: z.array(companionSkillSchema).min(2),
     }),
     gitignoreExtras: z.array(nonEmptyString),
+    sourceContext: sourceContextSchema.optional(),
   })
   .superRefine((blueprint, ctx) => {
     if (blueprint.stack.hasUi && !blueprint.ui) {

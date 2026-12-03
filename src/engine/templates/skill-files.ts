@@ -40,6 +40,9 @@ function buildArchitectSkill(blueprint: ProjectBlueprint): SkillSpec {
   const uiReadBlock = blueprint.stack.hasUi
     ? "- For interface work, read `context/ui-tokens.md`, `context/ui-rules.md`, and `context/ui-registry.md`.\n"
     : "";
+  const sourceSpecReadLine = blueprint.sourceContext
+    ? "- **Selective Spec Cross-Check:** When drafting a phase or feature blueprint, read the relevant section(s) of `context/source-spec.md` to capture exact form fields, pricing, copy, status enums, manual-vs-automated boundaries, and acceptance criteria omitted from summaries (honoring any newer locked decisions in `context/*` first).\n"
+    : "";
   const uiBlueprintSection = blueprint.stack.hasUi
     ? "\n### UI Craft & States\nScreens, custom non-native controls, persistent-shell skeleton shapes (`loading`, `empty`, `error`, `populated`), responsive mobile/desktop ergonomics, and `context/ui-registry.md` patterns to reuse.\n"
     : "";
@@ -61,7 +64,7 @@ ${profile.agentCommunicationSummary}
 
 ## 1. Establish Reality & Prior Lessons
 1. Read \`AGENTS.md\`, then load **only** the \`context/\` files relevant to this scope (\`context/project-overview.md\`, \`context/architecture.md\`, \`context/build-plan.md\`, \`context/code-standards.md\`, \`context/library-docs.md\`, and \`context/lessons.md\`).
-${uiReadBlock}2. Inspect the active Git branch and existing code:
+${sourceSpecReadLine}${uiReadBlock}2. Inspect the active Git branch and existing code:
    - When \`graphify-out/graph.json\` exists, run \`graphify query\` to confirm what actually exists on this branch.
    - Separate **implemented behavior**, **settled context rules**, **assumptions**, and **open decisions**.
 
@@ -464,6 +467,9 @@ Audit modified UI files against \`context/ui-tokens.md\`, \`context/ui-rules.md\
 
   const antiFalsificationNum = blueprint.stack.hasUi ? "5" : "4";
   const outputNum = blueprint.stack.hasUi ? "6" : "5";
+  const reviewSourceSpecNote = blueprint.sourceContext
+    ? " (Consult `context/source-spec.md` selectively only when auditing milestone requirement completeness or resolving a requirement ambiguity.)"
+    : "";
 
   const content = `---
 name: review
@@ -482,7 +488,7 @@ ${profile.agentCommunicationSummary}
 ---
 
 ## 1. Establish Scope & Graphify Code Truth
-1. Read \`AGENTS.md\`, the approved blueprint in \`context/blueprints/\`, active \`.graph/runs/\` state, \`context/lessons.md\`, and only the \`context/*\` files relevant to the diff.
+1. Read \`AGENTS.md\`, the approved blueprint in \`context/blueprints/\`, active \`.graph/runs/\` state, \`context/lessons.md\`, and only the \`context/*\` files relevant to the diff.${reviewSourceSpecNote}
 2. Inspect the actual Git diff and run \`graphify query\` (when \`graphify-out/graph.json\` exists) to verify claimed modules, seams, and wiring exist on this branch.
 
 ## 2. Run Exact Stack CLI Verification Commands
