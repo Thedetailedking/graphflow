@@ -6,6 +6,8 @@ import {
   analyzeSpecification,
   generateProjectBlueprint,
   isModelAvailabilityError,
+  normalizeBlueprint,
+  normalizeClarificationRound,
   parseInspirationSources,
   rankDiscoveredModels,
   sanitizeAiError,
@@ -400,7 +402,7 @@ describe("Phase 3 — Stateless BYOK AI Pipeline", () => {
     ).toBe(false);
   });
 
-  it("sanitizes provider errors and redacts raw API keys", () => {
+  it("sanitizes provider errors, converts timeouts cleanly, and redacts raw API keys", () => {
     const secret = "AIzaSySecretKey123456789";
     expect(
       sanitizeAiError(new Error(`401 Unauthorized for key ${secret}`), secret),
@@ -408,5 +410,57 @@ describe("Phase 3 — Stateless BYOK AI Pipeline", () => {
     expect(
       sanitizeAiError(new Error("429 RESOURCE_EXHAUSTED quota exceeded")),
     ).toContain("rate limit");
+    const abortMessage = sanitizeAiError(new Error("This operation was aborted"));
+    expect(abortMessage).not.toContain("This operation was aborted");
+    expect(abortMessage.toLowerCase()).toContain("timed out");
+  });
+
+  it("heals loose LLM outputs in normalizeClarificationRound and normalizeBlueprint", () => {
+    const healedRound = normalizeClarificationRound(
+      {
+        summary: "  Clarify stack  ",
+        questions: [
+          {
+            id: "db",
+            topic: "Database",
+            question: "Which database?",
+            whyItMatters: "Stores records",
+            options: [
+              { id: "a", label: "Supabase", description: "Postgres", recommended: false },
+              { id: "b", label: "InsForge", description: "AI-native", recommended: false },
+            ],
+          },
+        ],
+      },
+      1,
+    );
+    expect(healedRound.questions[0]?.options.filter((o) => o.recommended)).toHaveLength(1);
+
+    const seed = createBlueprintFromPreset({
+      projectName: "Loose App",
+      tagline: "Quick tracker",
+      overview: "Tracks items",
+      presetId: "nextjs-supabase",
+      builderProfile: "first-time",
+      agentTargets: ["t3-code"],
+    });
+    const healedBlueprint = normalizeBlueprint(
+      {
+        ...seed,
+        project: {
+          ...seed.project,
+          slug: "Loose App With Spaces!",
+        },
+        workflowConfig: {
+          ...seed.workflowConfig,
+          companionSkills: [],
+        },
+      },
+      { builderProfile: "first-time", agentTargets: ["t3-code"] },
+    );
+    expect(healedBlueprint.project.slug).toBe("loose-app-with-spaces");
+    expect(
+      healedBlueprint.workflowConfig.companionSkills.map((s) => s.id),
+    ).toEqual(expect.arrayContaining(["graphify", "ponytail"]));
   });
 });

@@ -187,12 +187,22 @@ export function ProjectWorkspaceClient({
           projectId,
         }),
       });
-      const data = (await res.json()) as {
+      const rawText = await res.text();
+      let data: {
         blueprint?: ProjectBlueprint;
         bundle?: GeneratedBundle;
         validation?: ValidationReport;
         error?: string;
       };
+      try {
+        data = JSON.parse(rawText) as typeof data;
+      } catch {
+        throw new Error(
+          res.status === 504 || rawText.toLowerCase().includes("timeout")
+            ? "The AI provider took too long to respond. Please try applying the tweak again."
+            : "Unexpected server response while applying tweak. Please try again.",
+        );
+      }
       if (!res.ok || !data.blueprint || !data.bundle || !data.validation) {
         throw new Error(data.error || "Could not apply tweak.");
       }
@@ -203,8 +213,13 @@ export function ProjectWorkspaceClient({
       setTweakText("");
       setTweakNotice("Workspace updated and saved to your account.");
     } catch (err) {
+      const msg =
+        err instanceof Error ? err.message : "Could not apply tweak.";
       setErrorMessage(
-        err instanceof Error ? err.message : "Could not apply tweak.",
+        err instanceof Error &&
+          (err.name === "AbortError" || msg.toLowerCase().includes("abort"))
+          ? "The AI provider took too long to respond and the request timed out. Please try applying the tweak again."
+          : msg,
       );
     } finally {
       setIsTweaking(false);

@@ -23,7 +23,7 @@ export const AI_PROVIDERS: Record<AiProviderId, AiProviderConfig> = {
     id: "google",
     name: "Google Gemini",
     featuredForBeginners: true,
-    defaultModel: "gemini-3.5-flash-lite",
+    defaultModel: "gemini-2.5-flash",
     keyPrefixHint: "AIza...",
     docsUrl: "https://aistudio.google.com/apikey",
     summary:
@@ -56,12 +56,10 @@ export const FALLBACK_MODELS_BY_PROVIDER: Record<
   readonly string[]
 > = {
   google: [
-    "gemini-3.5-flash-lite",
-    "gemini-3.8-flash",
-    "gemini-3-flash-preview",
     "gemini-2.5-flash",
     "gemini-2.5-flash-lite",
     "gemini-2.0-flash",
+    "gemini-3-flash-preview",
   ],
   openai: ["gpt-4.1-mini", "gpt-4o-mini", "gpt-4.1", "gpt-4o"],
   anthropic: [
@@ -98,7 +96,10 @@ export function createByokModel(credentials: ByokCredentials): LanguageModelV1 {
   switch (provider) {
     case "google": {
       const google = createGoogleGenerativeAI({ apiKey });
-      return google(resolvedModel);
+      // WHY: Disable Gemini's server-side OpenAPI responseSchema finite-state compiler.
+      // structuredOutputs: false still enforces responseMimeType: "application/json" + AI SDK schema
+      // instructions + Zod validation, avoiding 20-35s grammar compilation stalls and state-limit 400s.
+      return google(resolvedModel, { structuredOutputs: false });
     }
     case "openai": {
       const openai = createOpenAI({ apiKey });
@@ -143,10 +144,11 @@ export function rankDiscoveredModels(
         const score = (m: string) => {
           let s = parseVersionScore(m) * 10;
           if (m.includes("flash")) s += 100;
-          else if (m.includes("pro")) s += 50;
-          if (!/preview|exp/i.test(m)) s += 20;
-          else if (/preview/i.test(m)) s += 10;
-          if (m.includes("lite")) s += 5;
+          else if (m.includes("pro")) s += 40;
+          // Prefer fast, high-quota flash-lite within the same version & stable over preview/exp
+          if (m.includes("lite")) s += 8;
+          if (!/preview|exp/i.test(m)) s += 25;
+          else if (/preview/i.test(m)) s += 5;
           return s;
         };
         return score(b) - score(a);
@@ -197,7 +199,7 @@ export async function discoverProviderModels(
   apiKey: string,
 ): Promise<string[]> {
   const controller = new AbortController();
-  const timeout = setTimeout(() => controller.abort(), 2500);
+  const timeout = setTimeout(() => controller.abort(), 3500);
 
   try {
     if (provider === "google") {
@@ -291,18 +293,34 @@ export function isModelAvailabilityError(error: unknown): boolean {
     message.includes("high demand") ||
     message.includes("overloaded") ||
     message.includes("503") ||
+    message.includes("502") ||
+    message.includes("504") ||
+    message.includes("500") ||
     message.includes("service unavailable") ||
     message.includes("temporarily unavailable") ||
+    message.includes("no object generated") ||
+    message.includes("could not parse") ||
+    message.includes("did not match schema") ||
+    message.includes("fetch failed") ||
+    message.includes("econnreset") ||
+    message.includes("network") ||
     message.includes("abort") ||
     message.includes("timed out") ||
     message.includes("timeout")
   );
 }
 
+export interface AutoModelFallbackOptions {
+  firstAttemptTimeoutMs?: number;
+  attemptTimeoutMs?: number;
+  maxTotalBudgetMs?: number;
+  maxCandidates?: number;
+}
+
 /**
  * Executes an AI SDK call with automatic live model discovery, per-attempt
- * timeout protection, and failover across active models so a single slow or
- * overloaded model never triggers a gateway 504 timeout.
+ * timeout protection within a strict total budget, and failover across active
+ * models so a slow/overloaded model never leaks raw AbortErrors or triggers 504s.
  */
 export async function runWithAutoModelFallback<T>(
   credentials: ByokCredentials,
@@ -311,8 +329,9 @@ export async function runWithAutoModelFallback<T>(
     modelId: string,
     abortSignal: AbortSignal,
   ) => Promise<T>,
-  options?: { attemptTimeoutMs?: number; maxCandidates?: number },
+  options?: AutoModelFallbackOptions,
 ): Promise<T> {
+  const startedAt = Date.now();
   const parsed = byokCredentialsSchema.parse(credentials);
   const discovered = await discoverProviderModels(
     parsed.provider,
@@ -320,7 +339,10 @@ export async function runWithAutoModelFallback<T>(
   );
 
   const maxCandidates = options?.maxCandidates ?? 3;
-  const attemptTimeoutMs = options?.attemptTimeoutMs ?? 20_000;
+  const maxTotalBudgetMs = options?.maxTotalBudgetMs ?? 54_000;
+  const firstAttemptTimeoutMs =
+    options?.firstAttemptTimeoutMs ?? options?.attemptTimeoutMs ?? 36_000;
+  const fallbackAttemptTimeoutMs = options?.attemptTimeoutMs ?? 18_000;
 
   const orderedCandidates = Array.from(
     new Set(
@@ -335,21 +357,45 @@ export async function runWithAutoModelFallback<T>(
   let lastError: unknown;
 
   for (let i = 0; i < orderedCandidates.length; i += 1) {
+    const remainingBudgetMs = maxTotalBudgetMs - (Date.now() - startedAt);
+    if (i > 0 && remainingBudgetMs < 6_000) {
+      break;
+    }
+
     const candidateId = orderedCandidates[i]!;
     const model = createByokModel({
       ...parsed,
       model: candidateId,
     });
 
+    const desiredTimeoutMs =
+      i === 0 ? firstAttemptTimeoutMs : fallbackAttemptTimeoutMs;
+    const thisTimeoutMs = Math.max(
+      4_000,
+      Math.min(desiredTimeoutMs, Math.max(4_000, remainingBudgetMs)),
+    );
+
     const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), attemptTimeoutMs);
+    let timedOut = false;
+    const timer = setTimeout(() => {
+      timedOut = true;
+      controller.abort();
+    }, thisTimeoutMs);
 
     try {
       return await executor(model, candidateId, controller.signal);
     } catch (error) {
-      lastError = error;
-      if (!isModelAvailabilityError(error) || i === orderedCandidates.length - 1) {
-        throw error;
+      const normalizedError = timedOut
+        ? new Error(
+            `AI model "${candidateId}" timed out after ${Math.round(thisTimeoutMs / 1000)}s.`,
+          )
+        : error;
+      lastError = normalizedError;
+      if (
+        !isModelAvailabilityError(normalizedError) ||
+        i === orderedCandidates.length - 1
+      ) {
+        throw normalizedError;
       }
     } finally {
       clearTimeout(timer);
@@ -392,12 +438,36 @@ export function sanitizeAiError(error: unknown, rawApiKey?: string): string {
   }
 
   if (
+    lower.includes("abort") ||
+    lower.includes("timed out") ||
+    lower.includes("timeout")
+  ) {
+    return "The AI provider took too long to respond and the request timed out. Please tap Continue again—or switch to another model/provider.";
+  }
+
+  if (
     lower.includes("high demand") ||
     lower.includes("overloaded") ||
     lower.includes("503") ||
     lower.includes("service unavailable")
   ) {
     return "The AI provider is experiencing a brief traffic spike across its models. Tap Continue again in a few seconds—or switch to another provider.";
+  }
+
+  if (
+    lower.includes("no object generated") ||
+    lower.includes("did not match schema") ||
+    lower.includes("could not parse")
+  ) {
+    return "The AI model returned an incomplete response format. Please tap Continue again so we can retry cleanly.";
+  }
+
+  if (
+    lower.includes("fetch failed") ||
+    lower.includes("econnreset") ||
+    lower.includes("network")
+  ) {
+    return "Could not reach the AI provider over the network. Please check your connection and try again.";
   }
 
   if (lower.includes("model") && lower.includes("not found")) {

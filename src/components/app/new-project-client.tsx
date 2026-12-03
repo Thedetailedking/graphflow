@@ -1,7 +1,7 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   ArrowLeft,
   ArrowRight,
@@ -89,6 +89,7 @@ export function NewProjectClient({
 }: NewProjectClientProps) {
   const router = useRouter();
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const loadingCardRef = useRef<HTMLDivElement | null>(null);
 
   // Step state — always starts at Step 01 Setup so beginners never miss onboarding,
   // with a 1-click fast-track button right at the top!
@@ -265,13 +266,18 @@ export function NewProjectClient({
         method: "POST",
         body: formData,
       });
-      const data = (await res.json()) as {
+      if (res.status === 413) {
+        throw new Error(
+          "File is too large for upload (max 4 MB). Please upload a smaller file or paste the text directly.",
+        );
+      }
+      const data = await safeParseResponseJson<{
         text?: string;
         fileName?: string;
         storageKey?: string | null;
         fileSize?: number;
         error?: string;
-      };
+      }>(res);
       if (!res.ok || !data.text) {
         throw new Error(data.error || "Could not read that file.");
       }
@@ -371,6 +377,15 @@ export function NewProjectClient({
     });
   }
 
+  useEffect(() => {
+    if (isBusy && loadingCardRef.current) {
+      loadingCardRef.current.scrollIntoView({
+        behavior: "smooth",
+        block: "nearest",
+      });
+    }
+  }, [isBusy, busyMode]);
+
   async function safeParseResponseJson<T>(res: Response): Promise<T> {
     const raw = await res.text();
     try {
@@ -384,6 +399,37 @@ export function NewProjectClient({
       throw new Error(
         "The server returned an unexpected response. Please try again in a few seconds.",
       );
+    }
+  }
+
+  async function fetchWithClientTimeout(
+    url: string,
+    init: RequestInit,
+    timeoutMs = 62_000,
+  ): Promise<Response> {
+    const controller = new AbortController();
+    let timedOut = false;
+    const timer = window.setTimeout(() => {
+      timedOut = true;
+      controller.abort();
+    }, timeoutMs);
+
+    try {
+      return await fetch(url, { ...init, signal: controller.signal });
+    } catch (err) {
+      if (
+        timedOut ||
+        (err instanceof Error &&
+          (err.name === "AbortError" ||
+            err.message.toLowerCase().includes("abort")))
+      ) {
+        throw new Error(
+          "The AI provider took too long to respond and the request timed out. Please tap Continue again.",
+        );
+      }
+      throw err;
+    } finally {
+      window.clearTimeout(timer);
     }
   }
 
@@ -410,7 +456,7 @@ export function NewProjectClient({
         return;
       }
 
-      const res = await fetch("/api/analyze", {
+      const res = await fetchWithClientTimeout("/api/analyze", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -464,7 +510,7 @@ export function NewProjectClient({
         return;
       }
 
-      const res = await fetch("/api/generate", {
+      const res = await fetchWithClientTimeout("/api/generate", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -561,63 +607,6 @@ export function NewProjectClient({
           );
         })}
       </nav>
-
-      {/* Live Animated Skeleton Progress Overlay when AI is working */}
-      {isBusy && busyMode && (
-        <Card className="animate-step-in border-primary/35 bg-card">
-          <CardContent className="space-y-5 p-6">
-            <div className="flex items-center gap-3">
-              <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-primary/35 bg-accent text-primary">
-                <Loader2 className="h-4 w-4 animate-spin" />
-              </span>
-              <div>
-                <p className="text-sm font-semibold text-foreground">
-                  {busyMode === "analyze"
-                    ? "Analyzing your app idea & spotting key decisions…"
-                    : "Building, validating & saving your Graph Engineering workspace…"}
-                </p>
-                <p className="text-xs text-muted-foreground">
-                  {busyMode === "analyze"
-                    ? "Preparing simple multiple-choice cards tailored to your experience level."
-                    : "Generating AGENTS.md, context files, skills, running Stage C validation, and saving to your account."}
-                </p>
-              </div>
-            </div>
-
-            {busyMode === "analyze" ? (
-              <div className="grid gap-3 pt-1 sm:grid-cols-2">
-                {[0, 1].map((card) => (
-                  <div
-                    key={card}
-                    className="space-y-3 rounded-xl border border-border bg-background/60 p-4"
-                  >
-                    <Skeleton className="h-4 w-3/4 rounded-md" />
-                    <div className="space-y-2">
-                      <Skeleton className="h-9 w-full rounded-lg" />
-                      <Skeleton className="h-9 w-full rounded-lg" />
-                    </div>
-                  </div>
-                ))}
-              </div>
-            ) : (
-              <div className="grid gap-3 pt-1 lg:grid-cols-[200px_1fr]">
-                <div className="hidden space-y-2 rounded-xl border border-border bg-background/60 p-3 lg:block">
-                  <Skeleton className="h-5 w-28 rounded-md" />
-                  <Skeleton className="h-5 w-24 rounded-md" />
-                  <Skeleton className="h-5 w-32 rounded-md" />
-                  <Skeleton className="h-5 w-28 rounded-md" />
-                </div>
-                <div className="space-y-2.5 rounded-xl border border-border bg-background/60 p-4">
-                  <Skeleton className="h-4 w-44 rounded-md" />
-                  <Skeleton className="h-3 w-full rounded-md" />
-                  <Skeleton className="h-3 w-5/6 rounded-md" />
-                  <Skeleton className="h-3 w-3/4 rounded-md" />
-                </div>
-              </div>
-            )}
-          </CardContent>
-        </Card>
-      )}
 
       {/* =================================================================== */}
       {/* STEP 01 — SETUP & BEGINNER SELECTION                                */}
@@ -1337,6 +1326,65 @@ export function NewProjectClient({
             setErrorMessage(null);
           }}
         />
+      )}
+
+      {/* Live Animated Skeleton Progress Card — renders BENEATH the spec/choices form */}
+      {isBusy && busyMode && (
+        <div ref={loadingCardRef}>
+          <Card className="animate-step-in border-primary/35 bg-card">
+            <CardContent className="space-y-5 p-5 sm:p-6">
+              <div className="flex items-center gap-3">
+                <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-primary/35 bg-accent text-primary">
+                  <Loader2 className="h-4 w-4 animate-spin" />
+                </span>
+                <div>
+                  <p className="text-sm font-semibold text-foreground">
+                    {busyMode === "analyze"
+                      ? "Analyzing your app idea & spotting key decisions…"
+                      : "Building, validating & saving your Graph Engineering workspace…"}
+                  </p>
+                  <p className="text-xs text-muted-foreground">
+                    {busyMode === "analyze"
+                      ? "Preparing simple multiple-choice cards tailored to your experience level."
+                      : "Generating AGENTS.md, context files, skills, running Stage C validation, and saving to your account."}
+                  </p>
+                </div>
+              </div>
+
+              {busyMode === "analyze" ? (
+                <div className="grid gap-3 pt-1 sm:grid-cols-2">
+                  {[0, 1].map((card) => (
+                    <div
+                      key={card}
+                      className="space-y-3 rounded-xl border border-border bg-background/60 p-4"
+                    >
+                      <Skeleton className="h-4 w-3/4 rounded-md" />
+                      <div className="space-y-2">
+                        <Skeleton className="h-9 w-full rounded-lg" />
+                        <Skeleton className="h-9 w-full rounded-lg" />
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              ) : (
+                <div className="grid gap-3 pt-1 lg:grid-cols-[200px_1fr]">
+                  <div className="hidden space-y-2 rounded-xl border border-border bg-background/60 p-3 lg:block">
+                    <Skeleton className="h-5 w-28 rounded-md" />
+                    <Skeleton className="h-5 w-24 rounded-md" />
+                    <Skeleton className="h-5 w-32 rounded-md" />
+                    <Skeleton className="h-5 w-28 rounded-md" />
+                  </div>
+                  <div className="space-y-2.5 rounded-xl border border-border bg-background/60 p-4">
+                    <Skeleton className="h-4 w-44 rounded-md" />
+                    <Skeleton className="h-3 w-full rounded-md" />
+                    <Skeleton className="h-3 w-5/6 rounded-md" />
+                    <Skeleton className="h-3 w-3/4 rounded-md" />
+                  </div>
+                </div>
+              )}
+            </CardContent>
+          </Card>
+        </div>
       )}
     </div>
   );
