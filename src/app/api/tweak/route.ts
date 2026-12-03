@@ -14,7 +14,7 @@ import {
 } from "@/lib/insforge/vault";
 
 export const runtime = "nodejs";
-export const maxDuration = 60;
+export const maxDuration = 120;
 
 const tweakRequestSchema = z.object({
   credentials: credentialInputSchema,

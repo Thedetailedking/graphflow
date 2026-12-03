@@ -15,7 +15,7 @@ import {
 } from "@/lib/insforge/vault";
 
 export const runtime = "nodejs";
-export const maxDuration = 60;
+export const maxDuration = 120;
 
 const clarificationAnswerSchema = z.object({
   questionId: z.string().min(1),

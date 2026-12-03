@@ -469,7 +469,7 @@ export function NewProjectClient({
   async function fetchWithClientTimeout(
     url: string,
     init: RequestInit,
-    timeoutMs = 62_000,
+    timeoutMs = 125_000,
   ): Promise<Response> {
     const controller = new AbortController();
     let timedOut = false;

@@ -1289,6 +1289,8 @@ async function generateValidatedJson<T>(
     jsonContract: string;
     maxTokens: number;
     firstAttemptTimeoutMs: number;
+    maxTotalBudgetMs?: number;
+    minRemainingForRetryMs?: number;
     assertComplete?: (parsed: unknown, finishReason?: string) => void;
   },
   normalizeAndValidate: (parsed: unknown) => T,
@@ -1328,10 +1330,30 @@ async function generateValidatedJson<T>(
     (model, modelId, abortSignal) => runOnce(model, modelId, abortSignal),
     {
       firstAttemptTimeoutMs: params.firstAttemptTimeoutMs,
-      maxTotalBudgetMs: 54_000,
+      attemptTimeoutMs: Math.min(45_000, params.firstAttemptTimeoutMs),
+      maxTotalBudgetMs: params.maxTotalBudgetMs ?? 115_000,
+      minRemainingForRetryMs: params.minRemainingForRetryMs ?? 18_000,
       maxCandidates: 6,
     },
   );
+}
+
+function resolveFirstAttemptTimeoutMs(
+  credentials: ByokCredentials | undefined,
+  mode: "analyze" | "generate",
+): number {
+  const provider = credentials?.provider;
+  if (mode === "analyze") {
+    if (provider === "openrouter" || credentials?.baseUrl) return 60_000;
+    if (provider === "anthropic" || provider === "openai") return 50_000;
+    return 40_000;
+  }
+  // Generate / tweak outputs large structured JSON; give third-party aggregators
+  // (OpenRouter) and flagship models ample time to finish on attempt #1 so we never
+  // abort a 90%-complete paid generation and waste credits on a doomed retry.
+  if (provider === "openrouter" || credentials?.baseUrl) return 90_000;
+  if (provider === "anthropic" || provider === "openai") return 75_000;
+  return 55_000;
 }
 
 export async function analyzeSpecification(params: {
@@ -1363,7 +1385,12 @@ export async function analyzeSpecification(params: {
       prompt,
       jsonContract: CLARIFICATION_JSON_CONTRACT,
       maxTokens: isGroq ? 3200 : 4096,
-      firstAttemptTimeoutMs: 32_000,
+      firstAttemptTimeoutMs: resolveFirstAttemptTimeoutMs(
+        params.credentials,
+        "analyze",
+      ),
+      maxTotalBudgetMs: 110_000,
+      minRemainingForRetryMs: 18_000,
     },
     (parsed) => normalizeClarificationRound(parsed, params.roundNumber),
   );
@@ -1403,7 +1430,12 @@ export async function generateProjectBlueprint(params: {
       prompt,
       jsonContract: BLUEPRINT_JSON_CONTRACT,
       maxTokens: isGroq ? 6400 : 8192,
-      firstAttemptTimeoutMs: 42_000,
+      firstAttemptTimeoutMs: resolveFirstAttemptTimeoutMs(
+        params.credentials,
+        "generate",
+      ),
+      maxTotalBudgetMs: 115_000,
+      minRemainingForRetryMs: 32_000,
       assertComplete: assertBlueprintNotTruncated,
     },
     (parsed) =>
@@ -1451,7 +1483,12 @@ export async function tweakProjectBlueprint(params: {
       prompt,
       jsonContract: BLUEPRINT_JSON_CONTRACT,
       maxTokens: isGroq ? 6400 : 8192,
-      firstAttemptTimeoutMs: 42_000,
+      firstAttemptTimeoutMs: resolveFirstAttemptTimeoutMs(
+        params.credentials,
+        "generate",
+      ),
+      maxTotalBudgetMs: 115_000,
+      minRemainingForRetryMs: 32_000,
       assertComplete: assertBlueprintNotTruncated,
     },
     (parsed) =>

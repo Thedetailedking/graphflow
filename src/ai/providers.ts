@@ -587,6 +587,7 @@ export interface AutoModelFallbackOptions {
   firstAttemptTimeoutMs?: number;
   attemptTimeoutMs?: number;
   maxTotalBudgetMs?: number;
+  minRemainingForRetryMs?: number;
   maxCandidates?: number;
 }
 
@@ -613,10 +614,11 @@ export async function runWithAutoModelFallback<T>(
   );
 
   const maxCandidates = options?.maxCandidates ?? 6;
-  const maxTotalBudgetMs = options?.maxTotalBudgetMs ?? 54_000;
+  const maxTotalBudgetMs = options?.maxTotalBudgetMs ?? 115_000;
+  const minRemainingForRetryMs = options?.minRemainingForRetryMs ?? 15_000;
   const firstAttemptTimeoutMs =
-    options?.firstAttemptTimeoutMs ?? options?.attemptTimeoutMs ?? 36_000;
-  const fallbackAttemptTimeoutMs = options?.attemptTimeoutMs ?? 18_000;
+    options?.firstAttemptTimeoutMs ?? options?.attemptTimeoutMs ?? 45_000;
+  const fallbackAttemptTimeoutMs = options?.attemptTimeoutMs ?? 30_000;
 
   // WHY: When the provider's live `/models` endpoint returned active models for this key,
   // trust that list instead of appending hardcoded fallback IDs (which can be retired or
@@ -642,7 +644,9 @@ export async function runWithAutoModelFallback<T>(
 
   for (let i = 0; i < orderedCandidates.length; i += 1) {
     const remainingBudgetMs = maxTotalBudgetMs - (Date.now() - startedAt);
-    if (i > 0 && remainingBudgetMs < 6_000) {
+    // WHY: Never launch a paid retry when insufficient time remains to complete
+    // a full response—otherwise the retry aborts mid-generation and wastes credits.
+    if (i > 0 && remainingBudgetMs < minRemainingForRetryMs) {
       break;
     }
 
