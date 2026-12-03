@@ -39,31 +39,31 @@ export const AI_PROVIDERS: Record<AiProviderId, AiProviderConfig> = {
     id: "openrouter",
     name: "OpenRouter",
     featuredForBeginners: false,
-    defaultModel: "openai/gpt-4.1-mini",
+    defaultModel: "anthropic/claude-sonnet-4",
     keyPrefixHint: "sk-or-v1-...",
     docsUrl: "https://openrouter.ai/keys",
     summary:
-      "One paid balance for GPT-4.1, Claude Sonnet, and Gemini Flash (~$0.003–$0.03 per blueprint). Handles long PRDs reliably.",
+      "Paid balance routed to smart mid-tier models (Claude Sonnet 4 / GPT-4.1 / Gemini 2.5 Flash) for sharper questions and long PRDs.",
   },
   google: {
     id: "google",
     name: "Google Gemini",
-    featuredForBeginners: false,
+    featuredForBeginners: true,
     defaultModel: "gemini-2.5-flash",
     keyPrefixHint: "AIza...",
     docsUrl: "https://aistudio.google.com/apikey",
     summary:
-      "Google AI Studio key with a 1M-token context window—great for very long PRDs.",
+      "Free API key via Google AI Studio (no credit card). 1M-token context window—best free option for long PRDs.",
   },
   openai: {
     id: "openai",
     name: "ChatGPT (OpenAI)",
     featuredForBeginners: false,
-    defaultModel: "gpt-4.1-mini",
+    defaultModel: "gpt-4.1",
     keyPrefixHint: "sk-...",
     docsUrl: "https://platform.openai.com/api-keys",
     summary:
-      "Paid OpenAI API key. Sharp discovery questions and reliable large-PRD blueprints via GPT-4.1.",
+      "Paid OpenAI API key. Uses full GPT-4.1 (not mini) for sharper discovery questions and reliable large-PRD blueprints.",
   },
   anthropic: {
     id: "anthropic",
@@ -73,7 +73,7 @@ export const AI_PROVIDERS: Record<AiProviderId, AiProviderConfig> = {
     keyPrefixHint: "sk-ant-...",
     docsUrl: "https://console.anthropic.com/settings/keys",
     summary:
-      "Paid Anthropic API key. Top-tier architectural depth and nuanced discovery questions via Claude Sonnet.",
+      "Paid Anthropic API key. Uses Claude Sonnet for top-tier architectural depth and nuanced discovery questions.",
   },
 };
 
@@ -88,10 +88,10 @@ export const FALLBACK_MODELS_BY_PROVIDER: Record<
     "llama-3.1-8b-instant",
   ],
   openrouter: [
-    "openai/gpt-4.1-mini",
-    "google/gemini-2.5-flash",
     "anthropic/claude-sonnet-4",
-    "openai/gpt-4o-mini",
+    "openai/gpt-4.1",
+    "google/gemini-2.5-flash",
+    "openai/gpt-4o",
   ],
   google: [
     "gemini-2.5-flash",
@@ -99,7 +99,7 @@ export const FALLBACK_MODELS_BY_PROVIDER: Record<
     "gemini-2.0-flash",
     "gemini-3-flash-preview",
   ],
-  openai: ["gpt-4.1-mini", "gpt-4o-mini", "gpt-4.1", "gpt-4o"],
+  openai: ["gpt-4.1", "gpt-4o", "gpt-4.1-mini", "gpt-4o-mini"],
   anthropic: [
     "claude-sonnet-4-5",
     "claude-sonnet-4-20250514",
@@ -255,21 +255,24 @@ export function rankDiscoveredModels(
       /embed|image|audio|tts|whisper|guard|moderation|vl-|vision-only|deepresearch|:free$|openrouter\/free|openrouter\/auto/i;
     const eligible = unique.filter(
       (id) =>
-        /^(openai|anthropic|google)\//i.test(id) &&
+        /^(anthropic|openai|google)\//i.test(id) &&
         !excluded.test(id),
     );
     return eligible.sort((a, b) => {
       const score = (m: string) => {
         const lower = m.toLowerCase();
-        if (lower === "openai/gpt-4.1-mini") return 1000;
-        if (lower === "anthropic/claude-sonnet-4.5" || lower === "anthropic/claude-sonnet-4") return 960;
-        if (lower === "google/gemini-2.5-flash") return 930;
-        if (lower === "openai/gpt-4.1") return 900;
-        if (lower === "openai/gpt-4o-mini") return 860;
-        if (lower.includes("claude-3.7-sonnet") || lower.includes("claude-3.5-sonnet")) return 830;
-        if (lower.includes("gemini-2.5-flash-lite")) return 800;
-        if (lower.includes("gpt-4o")) return 760;
-        if (/o1|o3|thinking|pro|opus|preview|beta|extended/i.test(lower)) return 200;
+        // Prioritize smart, reasonably priced mid-tier flagship models (Sonnet / GPT-4.1 / Gemini Flash)
+        // over weak mini/nano/haiku models and expensive slow opus/o1/o3 models.
+        if (lower === "anthropic/claude-sonnet-4.5") return 1000;
+        if (lower === "anthropic/claude-sonnet-4") return 980;
+        if (lower === "openai/gpt-4.1") return 950;
+        if (lower === "google/gemini-2.5-flash") return 910;
+        if (lower.includes("claude-3.7-sonnet") || lower.includes("claude-3.5-sonnet")) return 880;
+        if (lower === "openai/gpt-4o") return 850;
+        if (lower === "google/gemini-2.5-pro") return 820;
+        if (lower === "openai/gpt-4.1-mini") return 560;
+        if (lower === "openai/gpt-4o-mini") return 520;
+        if (/opus|o1|o3|thinking|preview|beta|extended|nano|haiku/i.test(lower)) return 200;
         return parseVersionScore(lower) * 10;
       };
       return score(b) - score(a);
@@ -285,9 +288,9 @@ export function rankDiscoveredModels(
         const score = (m: string) => {
           let s = parseVersionScore(m) * 10;
           if (m.includes("flash")) s += 100;
-          else if (m.includes("pro")) s += 40;
-          // Prefer fast, high-quota flash-lite within the same version & stable over preview/exp
-          if (m.includes("lite")) s += 8;
+          else if (m.includes("pro")) s += 60;
+          // Prefer full Flash over flash-lite for sharper questions, keeping lite as fast fallback
+          if (!m.includes("lite")) s += 10;
           if (!/preview|exp/i.test(m)) s += 25;
           else if (/preview/i.test(m)) s += 5;
           return s;
@@ -298,16 +301,22 @@ export function rankDiscoveredModels(
 
   if (provider === "openai") {
     const excluded =
-      /audio|realtime|image|tts|whisper|transcribe|search|embedding|moderation|instruct/i;
+      /audio|realtime|image|tts|whisper|transcribe|search|embedding|moderation|instruct|nano/i;
     return unique
       .filter(
         (id) => /^(gpt-5|gpt-4\.1|gpt-4o|o4-mini|o3-mini)/i.test(id) && !excluded.test(id),
       )
       .sort((a, b) => {
         const score = (m: string) => {
-          let s = parseVersionScore(m) * 10;
-          if (m.includes("mini")) s += 80;
-          if (!/-\d{4}-\d{2}-\d{2}$/.test(m)) s += 15;
+          const lower = m.toLowerCase();
+          // Prefer smart, cost-effective full GPT-4.1 / GPT-4o over weaker mini models
+          if (lower === "gpt-4.1") return 1000;
+          if (lower === "gpt-4o") return 920;
+          if (lower === "gpt-4.1-mini") return 760;
+          if (lower === "gpt-4o-mini") return 700;
+          let s = parseVersionScore(lower) * 10;
+          if (!lower.includes("mini")) s += 120;
+          if (!/-\d{4}-\d{2}-\d{2}$/.test(lower)) s += 15;
           return s;
         };
         return score(b) - score(a);

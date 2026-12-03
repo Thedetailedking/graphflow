@@ -953,13 +953,13 @@ export function NewProjectClient({
                   <div className="space-y-1.5">
                     <div className="flex items-center justify-between">
                       <span className="text-[11px] font-medium text-muted-foreground">
-                        Free starter (short–medium specs)
+                        Free keys (no credit card)
                       </span>
                       <span className="font-mono text-[10px] text-primary">
-                        No credit card
+                        Free tier
                       </span>
                     </div>
-                    <div className="grid grid-cols-1 gap-1.5 rounded-xl border border-border bg-background/70 p-1">
+                    <div className="grid grid-cols-2 gap-1.5 rounded-xl border border-border bg-background/70 p-1">
                       {AI_PROVIDER_LIST.filter(
                         (item) => item.featuredForBeginners,
                       ).map((item) => {
@@ -967,6 +967,8 @@ export function NewProjectClient({
                         const hasSaved = savedKeys.some(
                           (k) => k.provider === item.id,
                         );
+                        const label =
+                          item.id === "groq" ? "Groq (Short specs)" : "Gemini (Long PRDs)";
 
                         return (
                           <button
@@ -974,24 +976,19 @@ export function NewProjectClient({
                             type="button"
                             onClick={() => handleSelectProvider(item.id)}
                             className={cn(
-                              "flex min-h-9 cursor-pointer items-center justify-between gap-2 rounded-lg px-3 py-1.5 text-xs font-medium transition-colors",
+                              "flex min-h-9 cursor-pointer items-center justify-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-medium transition-colors",
                               isSelected
                                 ? "bg-card font-semibold text-foreground shadow-2xs ring-1 ring-primary/40"
                                 : "text-muted-foreground hover:text-foreground",
                             )}
                           >
-                            <span className="flex items-center gap-1.5">
-                              <span>Groq (Free)</span>
-                              {hasSaved && (
-                                <span
-                                  className="h-1.5 w-1.5 shrink-0 rounded-full bg-primary"
-                                  title="Saved key available"
-                                />
-                              )}
-                            </span>
-                            <span className="text-[11px] font-normal text-muted-foreground">
-                              Best for short specs
-                            </span>
+                            <span className="truncate">{label}</span>
+                            {hasSaved && (
+                              <span
+                                className="h-1.5 w-1.5 shrink-0 rounded-full bg-primary"
+                                title="Saved key available"
+                              />
+                            )}
                           </button>
                         );
                       })}
@@ -1001,13 +998,13 @@ export function NewProjectClient({
                   <div className="space-y-1.5">
                     <div className="flex items-center justify-between">
                       <span className="text-[11px] font-medium text-muted-foreground">
-                        Paid &amp; full-power models
+                        Paid keys (smarter questions &amp; long PRDs)
                       </span>
                       <span className="font-mono text-[10px] text-muted-foreground">
-                        Best for long PRDs &amp; quality
+                        Recommended
                       </span>
                     </div>
-                    <div className="grid grid-cols-2 gap-1.5 sm:grid-cols-4">
+                    <div className="grid grid-cols-3 gap-1.5">
                       {AI_PROVIDER_LIST.filter(
                         (item) => !item.featuredForBeginners,
                       ).map((item) => {
@@ -1020,9 +1017,7 @@ export function NewProjectClient({
                             ? "OpenRouter"
                             : item.id === "openai"
                               ? "ChatGPT"
-                              : item.id === "anthropic"
-                                ? "Claude"
-                                : "Gemini";
+                              : "Claude";
 
                         return (
                           <button

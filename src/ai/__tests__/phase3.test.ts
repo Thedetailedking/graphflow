@@ -380,7 +380,7 @@ describe("Phase 3 — Stateless BYOK AI Pipeline", () => {
       "gpt-4.1-mini",
       "gpt-4.1",
     ]);
-    expect(rankedOpenAi[0]).toBe("gpt-4.1-mini");
+    expect(rankedOpenAi[0]).toBe("gpt-4.1");
     expect(rankedOpenAi).not.toContain("gpt-4o-audio-preview");
 
     expect(
@@ -524,8 +524,8 @@ describe("Phase 3 — Stateless BYOK AI Pipeline", () => {
       "meta-llama/llama-3.3-70b-instruct:free",
       "openrouter/free",
     ]);
-    expect(openRouterRanked[0]).toBe("openai/gpt-4.1-mini");
-    expect(openRouterRanked).toContain("anthropic/claude-sonnet-4");
+    expect(openRouterRanked[0]).toBe("anthropic/claude-sonnet-4");
+    expect(openRouterRanked).toContain("openai/gpt-4.1-mini");
     expect(openRouterRanked).not.toContain("openrouter/free");
     expect(openRouterRanked).not.toContain("meta-llama/llama-3.3-70b-instruct:free");
 
@@ -552,7 +552,7 @@ describe("Phase 3 — Stateless BYOK AI Pipeline", () => {
       provider: "openrouter",
       apiKey: "sk-or-v1-test_1234567890",
     });
-    expect(openRouterModel.modelId).toBe("openai/gpt-4.1-mini");
+    expect(openRouterModel.modelId).toBe("anthropic/claude-sonnet-4");
 
     const customGatewayModel = createByokModel({
       provider: "groq",
