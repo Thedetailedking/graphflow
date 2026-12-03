@@ -408,6 +408,33 @@ describe("Phase 3 — Stateless BYOK AI Pipeline", () => {
         new Error("Failed to parse tool call arguments as JSON"),
       ),
     ).toBe(true);
+    expect(
+      isModelAvailabilityError(new Error("Provider returned error")),
+    ).toBe(true);
+    expect(
+      isModelAvailabilityError(
+        Object.assign(new Error("No endpoints found"), {
+          responseBody: JSON.stringify({
+            error: {
+              message:
+                "No endpoints found matching your data policy (Free model publication)",
+            },
+          }),
+        }),
+      ),
+    ).toBe(false);
+    expect(
+      sanitizeAiError(
+        Object.assign(new Error("Provider returned error"), {
+          responseBody: JSON.stringify({
+            error: {
+              message:
+                "No endpoints found matching your data policy (Free model publication)",
+            },
+          }),
+        }),
+      ),
+    ).toContain("openrouter.ai/settings/privacy");
   });
 
   it("sanitizes provider errors, converts timeouts cleanly, and redacts raw API keys", () => {

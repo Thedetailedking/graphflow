@@ -43,7 +43,7 @@ export const AI_PROVIDERS: Record<AiProviderId, AiProviderConfig> = {
     keyPrefixHint: "sk-or-v1-...",
     docsUrl: "https://openrouter.ai/keys",
     summary:
-      "Free API key (no credit card) with automatic routing across dozens of free cloud models.",
+      "Free API key (no credit card) with automatic failover across free ':free' models. Tip: enable 'Free model publication' at openrouter.ai/settings/privacy.",
   },
   google: {
     id: "google",
@@ -53,7 +53,7 @@ export const AI_PROVIDERS: Record<AiProviderId, AiProviderConfig> = {
     keyPrefixHint: "AIza...",
     docsUrl: "https://aistudio.google.com/apikey",
     summary:
-      "Free API key via Google AI Studio (no credit card required). Automatically picks the best active Gemini model for your key.",
+      "Free API key via Google AI Studio (no credit card). Best for very long PRDs (1M token window) with automatic model failover.",
   },
   openai: {
     id: "openai",
@@ -447,21 +447,58 @@ export async function discoverProviderModels(
   }
 }
 
+function extractErrorContext(error: unknown): {
+  message: string;
+  combinedLower: string;
+  statusCode?: number;
+} {
+  const message =
+    error instanceof Error ? error.message : String(error ?? "Unexpected AI provider error.");
+  const rec =
+    typeof error === "object" && error !== null
+      ? (error as { statusCode?: unknown; responseBody?: unknown; data?: unknown })
+      : {};
+  const statusCode =
+    typeof rec.statusCode === "number" ? rec.statusCode : undefined;
+  const responseBody =
+    typeof rec.responseBody === "string"
+      ? rec.responseBody
+      : rec.data !== undefined
+        ? JSON.stringify(rec.data)
+        : "";
+  const combinedLower = `${message} ${responseBody} ${statusCode ?? ""}`.toLowerCase();
+  return { message, combinedLower, statusCode };
+}
+
 /**
  * Returns true when an error means the requested model ID is retired,
  * unavailable to new users, unsupported, OR temporarily overloaded/503 —
  * safe to fail over immediately to the next active model for the same key.
  */
 export function isModelAvailabilityError(error: unknown): boolean {
-  const message =
-    error instanceof Error ? error.message.toLowerCase() : String(error).toLowerCase();
+  const { combinedLower: message, statusCode } = extractErrorContext(error);
+
+  // Never treat invalid API keys, OpenRouter privacy-policy blocks, or hard account quota exhaustion as model-switch errors
+  if (
+    statusCode === 401 ||
+    message.includes("401") ||
+    message.includes("api key") ||
+    message.includes("invalid_api_key") ||
+    message.includes("unauthorized") ||
+    message.includes("data policy") ||
+    message.includes("free model publication")
+  ) {
+    return false;
+  }
 
   // Per-model request/TPM/context-length/rate limits are safe to fail over to another active model
   if (
+    statusCode === 413 ||
     message.includes("request too large") ||
     message.includes("tokens per minute") ||
     message.includes("rate_limit_exceeded") ||
     message.includes("rate limit") ||
+    message.includes("rate-limited") ||
     message.includes("413") ||
     message.includes("context_length_exceeded") ||
     message.includes("maximum context length") ||
@@ -471,19 +508,31 @@ export function isModelAvailabilityError(error: unknown): boolean {
     return true;
   }
 
-  // Never treat invalid API keys or hard account quota exhaustion as model-switch errors
   if (
-    message.includes("401") ||
-    message.includes("api key") ||
-    message.includes("invalid_api_key") ||
-    message.includes("unauthorized") ||
     message.includes("quota") ||
     message.includes("resource_exhausted")
   ) {
     return false;
   }
 
+  if (
+    statusCode === 404 ||
+    statusCode === 408 ||
+    statusCode === 500 ||
+    statusCode === 502 ||
+    statusCode === 503 ||
+    statusCode === 504
+  ) {
+    return true;
+  }
+
   return (
+    message.includes("provider returned error") ||
+    message.includes("no endpoints found") ||
+    message.includes("developer instruction") ||
+    message.includes("system instruction") ||
+    message.includes("upstream") ||
+    message.includes("bad gateway") ||
     message.includes("no longer available") ||
     message.includes("not found") ||
     message.includes("model_not_found") ||
@@ -633,15 +682,16 @@ export async function runWithAutoModelFallback<T>(
  * ever leaking API keys or sensitive headers.
  */
 export function sanitizeAiError(error: unknown, rawApiKey?: string): string {
-  let message =
-    error instanceof Error ? error.message : "Unexpected AI provider error.";
+  const ctx = extractErrorContext(error);
+  let message = ctx.message || "Unexpected AI provider error.";
 
   if (rawApiKey && rawApiKey.length >= 6) {
     message = message.split(rawApiKey).join("[REDACTED]");
   }
 
-  const lower = message.toLowerCase();
+  const lower = ctx.combinedLower;
   if (
+    ctx.statusCode === 401 ||
     lower.includes("401") ||
     lower.includes("api key") ||
     lower.includes("invalid_api_key") ||
@@ -652,6 +702,22 @@ export function sanitizeAiError(error: unknown, rawApiKey?: string): string {
   }
 
   if (
+    lower.includes("data policy") ||
+    lower.includes("free model publication")
+  ) {
+    return "OpenRouter requires enabling 'Free model publication' for free models. Open openrouter.ai/settings/privacy, turn on that toggle once, and try again.";
+  }
+
+  if (
+    ctx.statusCode === 402 ||
+    lower.includes("more credits") ||
+    lower.includes("insufficient credits")
+  ) {
+    return "This provider account has insufficient credits for the selected model. Use a free-tier model or switch to Google Gemini / Groq.";
+  }
+
+  if (
+    ctx.statusCode === 413 ||
     lower.includes("request too large") ||
     lower.includes("tokens per minute") ||
     lower.includes("413") ||
@@ -660,16 +726,24 @@ export function sanitizeAiError(error: unknown, rawApiKey?: string): string {
     lower.includes("prompt is too long") ||
     lower.includes("reduce your message size")
   ) {
-    return "This project specification exceeded the selected model's per-request token limit. Try trimming extra boilerplate—or switch to OpenRouter or Google Gemini for very large documents.";
+    return "This project specification exceeded the selected model's per-request token limit. Switch to Google Gemini (free, 1M token window) or OpenRouter for very large documents.";
   }
 
   if (
     lower.includes("429") ||
     lower.includes("quota") ||
     lower.includes("rate limit") ||
+    lower.includes("rate-limited") ||
     lower.includes("resource_exhausted")
   ) {
     return "Your API provider rate limit or free-tier quota was reached. Wait a minute and try again, or switch providers.";
+  }
+
+  if (
+    lower.includes("provider returned error") ||
+    lower.includes("no endpoints found")
+  ) {
+    return "The provider's free upstream models are temporarily busy or returned an error. Tap Continue again in a few seconds—or check openrouter.ai/settings/privacy (Free model publication) or switch to Google Gemini.";
   }
 
   if (
