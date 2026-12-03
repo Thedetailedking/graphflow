@@ -5,6 +5,7 @@ import { describe, expect, it } from "vitest";
 import {
   analyzeSpecification,
   createByokModel,
+  extractAndParseJson,
   generateProjectBlueprint,
   isModelAvailabilityError,
   normalizeBlueprint,
@@ -512,5 +513,53 @@ describe("Phase 3 — Stateless BYOK AI Pipeline", () => {
       baseUrl: "http://localhost:3001/v1",
     });
     expect(customGatewayModel.modelId).toBe("auto");
+  });
+
+  it("extracts and repairs messy LLM JSON across all providers (<think> blocks, fences, trailing commas, truncation) and heals partial blueprints", () => {
+    const messyOutput = `<think>Let me think about the stack...</think>
+Here is your JSON:
+\`\`\`json
+{
+  "project": {
+    "name": "Portfolio Hub",
+    "tagline": "Creator portfolio with YouTube embeds",
+    "overview": "Portfolio site with InsForge admin and CV export",
+  },
+  "stack": {
+    "presetId": "insforge",
+    "framework": "Next.js",
+    "database": "InsForge PostgreSQL",
+  },
+}
+\`\`\`
+Hope this helps!`;
+
+    const parsed = extractAndParseJson(messyOutput) as Record<string, unknown>;
+    expect(parsed).toBeTruthy();
+
+    const healed = normalizeBlueprint(parsed, {
+      builderProfile: "first-time",
+      agentTargets: ["vscode", "t3-code"],
+    });
+    expect(healed.stack.presetId).toBe("nextjs-insforge");
+    expect(healed.project.slug).toBe("portfolio-hub");
+    expect(healed.buildPlan.phases.length).toBeGreaterThan(0);
+    expect(healed.architecture.systemBoundaries.length).toBeGreaterThan(0);
+
+    // Also handles truncated JSON cleanly
+    const truncated = `{"roundNumber": 1, "summary": "Quick setup", "questions": [{"id": "q1", "topic": "DB", "question": "Pick DB?", "whyItMatters": "Core store", "options": [{"id": "a", "label": "InsForge", "description": "Fast"}, {"id": "b", "label": "Supabase", "description": "PG"`;
+    const parsedTruncated = extractAndParseJson(truncated);
+    const healedRound = normalizeClarificationRound(parsedTruncated, 1);
+    expect(healedRound.questions).toHaveLength(1);
+    expect(healedRound.questions[0]?.options).toHaveLength(2);
+
+    // Groq json_validate_failed triggers failover
+    expect(
+      isModelAvailabilityError(
+        new Error(
+          "Failed to generate JSON. Please adjust your prompt. See 'failed_generation' for more details.",
+        ),
+      ),
+    ).toBe(true);
   });
 });

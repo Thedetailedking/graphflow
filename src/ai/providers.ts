@@ -479,6 +479,12 @@ export function isModelAvailabilityError(error: unknown): boolean {
     message.includes("no object generated") ||
     message.includes("could not parse") ||
     message.includes("failed to parse") ||
+    message.includes("failed to generate json") ||
+    message.includes("json_validate_failed") ||
+    message.includes("failed_generation") ||
+    message.includes("could not be parsed as valid json") ||
+    message.includes("unexpected end of json") ||
+    message.includes("unexpected token") ||
     message.includes("tool call") ||
     message.includes("tool_use_failed") ||
     message.includes("did not match schema") ||
@@ -645,10 +651,15 @@ export function sanitizeAiError(error: unknown, rawApiKey?: string): string {
     lower.includes("did not match schema") ||
     lower.includes("could not parse") ||
     lower.includes("failed to parse") ||
+    lower.includes("failed to generate json") ||
+    lower.includes("json_validate_failed") ||
+    lower.includes("failed_generation") ||
+    lower.includes("could not be parsed as valid json") ||
+    lower.includes("unexpected end of json") ||
     lower.includes("tool call") ||
     lower.includes("tool_use_failed")
   ) {
-    return "The AI model returned an incomplete JSON response. Please tap Continue again so we can retry cleanly.";
+    return "The AI model returned an incomplete JSON response. Please tap Generate / Continue again so we can retry cleanly.";
   }
 
   if (

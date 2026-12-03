@@ -1,5 +1,4 @@
-import { generateObject, type LanguageModelV1 } from "ai";
-import { z } from "zod";
+import { generateText, type LanguageModelV1 } from "ai";
 import {
   agentTargetIdSchema,
   builderProfileIdSchema,
@@ -14,7 +13,9 @@ import {
   type AgentTargetId,
   type BuilderProfileId,
   type ClarificationRound,
+  type PlatformSurface,
   type ProjectBlueprint,
+  type StackPresetId,
 } from "@/domain";
 import {
   renderProjectBundle,
@@ -39,219 +40,384 @@ export interface GeneratedWorkflowResult {
   validation: ValidationReport;
 }
 
-const llmString = z.string();
+const CLARIFICATION_JSON_CONTRACT = `
+OUTPUT FORMAT (STRICT):
+Return ONLY a single valid raw JSON object matching this exact structure (no markdown fences, no commentary before or after):
+{
+  "roundNumber": 1,
+  "summary": "One short sentence summarizing what is clear and what we need to decide.",
+  "detectedDecisions": ["Decision already stated in the user's spec"],
+  "questions": [
+    {
+      "id": "kebab-case-id",
+      "topic": "Short Topic Label",
+      "question": "Clear question for the user?",
+      "whyItMatters": "One crisp sentence under 18 words.",
+      "options": [
+        {
+          "id": "option-id",
+          "label": "Short Option Name",
+          "description": "One concise line under 14 words.",
+          "recommended": true
+        },
+        {
+          "id": "option-id-2",
+          "label": "Alternative Option",
+          "description": "One concise line under 14 words.",
+          "recommended": false
+        }
+      ],
+      "allowCustomInput": true
+    }
+  ]
+}`;
+
+const BLUEPRINT_JSON_CONTRACT = `
+OUTPUT FORMAT (STRICT):
+Return ONLY a single valid raw JSON object matching this exact structure (no markdown fences, no commentary before or after).
+Allowed stack.presetId values: "nextjs-supabase" | "nextjs-insforge" | "expo-supabase" | "tauri-desktop" | "node-cli" | "python-fastapi" | "custom".
+Allowed stack.surface values: "web" | "mobile" | "desktop" | "cli" | "api".
+{
+  "schemaVersion": "1.0",
+  "project": {
+    "name": "Project Name",
+    "slug": "project-name",
+    "tagline": "Concise one-line value proposition",
+    "overview": "Rich project overview",
+    "problemStatement": "Core problem being solved",
+    "targetUsers": [
+      { "role": "User Role", "description": "Who they are", "primaryGoals": ["Goal 1"] }
+    ],
+    "coreWorkflows": [
+      {
+        "name": "Workflow Name",
+        "trigger": "What starts it",
+        "steps": ["Step 1", "Step 2"],
+        "outcome": "Expected final state",
+        "edgeCases": ["Edge case 1"],
+        "acceptanceChecks": ["Testable check 1"]
+      }
+    ],
+    "businessRules": ["Concrete domain rule 1"],
+    "assumptionsAndUnknowns": ["Stated fact vs recommended default"],
+    "inScope": ["In-scope deliverable 1"],
+    "nonGoals": ["Explicitly out-of-scope item 1"]
+  },
+  "builderProfile": "first-time",
+  "agentTargets": ["vscode", "t3-code"],
+  "stack": {
+    "presetId": "nextjs-insforge",
+    "surface": "web",
+    "hasUi": true,
+    "language": "TypeScript",
+    "framework": "Next.js (App Router)",
+    "styling": "Tailwind CSS + shadcn/ui",
+    "database": "InsForge PostgreSQL",
+    "auth": "InsForge Auth",
+    "deployment": "Vercel",
+    "additionalServices": [],
+    "packages": [
+      { "name": "zod", "purpose": "Runtime validation", "officialDocsUrl": "https://zod.dev" }
+    ]
+  },
+  "architecture": {
+    "summary": "High-level architecture summary",
+    "architecturalStyle": "Modular monolith / feature-sliced",
+    "workspaceAndAuthModel": "Role and tenant access model",
+    "folderStructure": ["src/app/", "src/domain/", "src/lib/"],
+    "systemBoundaries": [
+      {
+        "name": "Domain Core",
+        "responsibility": "Pure business rules and validation",
+        "ownsData": ["Entities"],
+        "forbiddenDependencies": ["UI components"]
+      }
+    ],
+    "dataModelEntities": [
+      {
+        "name": "EntityName",
+        "description": "What it stores",
+        "keyFields": ["id", "created_at"],
+        "ownershipRule": "Row ownership / access rule"
+      }
+    ],
+    "securityInvariants": ["Authenticate and authorize every private mutation"],
+    "externalIntegrations": [
+      { "name": "Service", "purpose": "Why used", "adapterBoundary": "src/lib/service.ts" }
+    ]
+  },
+  "buildPlan": {
+    "phases": [
+      {
+        "id": "phase-1",
+        "title": "Foundation & Initial Graphify Index",
+        "dependsOn": [],
+        "goal": "Scaffold app and run initial AST index",
+        "deliverables": ["App scaffold", "Database schema", "Initial Graphify AST index"],
+        "acceptanceChecks": ["App boots cleanly and passes typecheck"],
+        "verificationGate": "pnpm typecheck && pnpm build"
+      }
+    ]
+  },
+  "codeStandards": {
+    "namingConventions": ["Use kebab-case files and PascalCase components"],
+    "typingAndValidationRules": ["Validate all external inputs with Zod"],
+    "errorHandlingRules": ["Return safe actionable errors without leaking secrets"],
+    "testingRules": ["Test core domain rules and API handlers"],
+    "definitionOfDone": ["Typecheck, lint, tests, and build pass cleanly"],
+    "verificationCommands": {
+      "install": "pnpm install",
+      "dev": "pnpm dev",
+      "typecheck": "pnpm typecheck",
+      "lint": "pnpm lint",
+      "test": "pnpm test",
+      "build": "pnpm build"
+    }
+  },
+  "ui": {
+    "designDirection": "Clean, high-contrast modern interface",
+    "componentLibrary": "shadcn/ui + Tailwind CSS",
+    "tokens": {
+      "primaryColor": "#0f766e",
+      "neutralPalette": "slate",
+      "accentColor": "#14b8a6",
+      "fontSans": "Inter",
+      "fontMono": "JetBrains Mono",
+      "radiusScale": "0.625rem"
+    },
+    "interactionRules": ["Every async action shows loading and error states"],
+    "responsiveBreakpoints": ["360px mobile", "768px tablet", "1280px desktop"],
+    "accessibilityRules": ["Keyboard navigable controls with WCAG AA contrast"],
+    "inspirationSources": []
+  },
+  "workflowConfig": {
+    "graphifyMode": "ast-zero-credit",
+    "requireFreshSubagentReview": true,
+    "requireAntiFalsificationAudit": true,
+    "sharedContentionPaths": ["src/app/layout.tsx", "package.json"],
+    "domainRiskChecks": [
+      {
+        "area": "Auth & Access Control",
+        "failureMode": "Unauthenticated access to admin routes",
+        "requiredCheck": "Verify unauthenticated requests return 401/403"
+      }
+    ],
+    "companionSkills": [
+      {
+        "id": "graphify",
+        "name": "Graphify",
+        "installCommand": "npx skills add safishamsi/graphify",
+        "purpose": "Zero-credit AST knowledge graph",
+        "required": true
+      },
+      {
+        "id": "ponytail",
+        "name": "Ponytail",
+        "installCommand": "npx skills add DietrichGebert/ponytail",
+        "purpose": "Feature behavior memory",
+        "required": true
+      }
+    ]
+  },
+  "gitignoreExtras": []
+}`;
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+function asString(value: unknown, fallback = ""): string {
+  if (typeof value === "string") return value.trim();
+  if (typeof value === "number" || typeof value === "boolean") {
+    return String(value);
+  }
+  return fallback;
+}
+
+function asStringArray(value: unknown): string[] {
+  if (Array.isArray(value)) {
+    return value.map((item) => asString(item)).filter(Boolean);
+  }
+  if (typeof value === "string" && value.trim()) {
+    return [value.trim()];
+  }
+  return [];
+}
+
+function asBoolean(value: unknown, fallback: boolean): boolean {
+  if (typeof value === "boolean") return value;
+  if (typeof value === "string") {
+    const lower = value.trim().toLowerCase();
+    if (lower === "true") return true;
+    if (lower === "false") return false;
+  }
+  return fallback;
+}
+
+function nonEmptyList(
+  items: readonly string[] | undefined,
+  fallback: string,
+): string[] {
+  const cleaned = (items ?? []).map((s) => s.trim()).filter(Boolean);
+  return cleaned.length > 0 ? cleaned : [fallback];
+}
 
 /**
- * Lenient LLM generation schema for ClarificationRound so minor model quirks
- * (e.g. 0 or 2 `recommended: true` flags) are healed in `normalizeClarificationRound`
- * rather than throwing `NoObjectGeneratedError`.
+ * Extracts a balanced `{ ... }` JSON object from arbitrary LLM text output,
+ * ignoring braces inside string literals.
  */
-const llmClarificationRoundSchema = z.object({
-  roundNumber: z.number().optional(),
-  summary: llmString,
-  detectedDecisions: z.array(llmString).optional(),
-  questions: z.array(
-    z.object({
-      id: llmString,
-      topic: llmString,
-      question: llmString,
-      whyItMatters: llmString,
-      options: z
-        .array(
-          z.object({
-            id: llmString,
-            label: llmString,
-            description: llmString,
-            recommended: z.boolean().optional(),
-          }),
-        )
-        .min(2),
-      allowCustomInput: z.boolean().optional(),
-    }),
-  ),
-});
+function extractBalancedJsonObject(input: string): string | null {
+  const start = input.indexOf("{");
+  if (start === -1) return null;
+
+  let depth = 0;
+  let inString = false;
+  let escaped = false;
+
+  for (let i = start; i < input.length; i += 1) {
+    const ch = input[i]!;
+    if (inString) {
+      if (escaped) {
+        escaped = false;
+      } else if (ch === "\\") {
+        escaped = true;
+      } else if (ch === '"') {
+        inString = false;
+      }
+      continue;
+    }
+
+    if (ch === '"') {
+      inString = true;
+    } else if (ch === "{") {
+      depth += 1;
+    } else if (ch === "}") {
+      depth -= 1;
+      if (depth === 0) {
+        return input.slice(start, i + 1);
+      }
+    }
+  }
+
+  // Truncated JSON: return from first `{` to end so repair can close open frames
+  return input.slice(start);
+}
 
 /**
- * Lenient LLM generation schema for ProjectBlueprint so non-kebab slugs,
- * omitted companion skills, or missing default arrays are healed cleanly by
- * `normalizeBlueprint` before strict `projectBlueprintSchema.parse()` runs.
+ * Repairs common LLM JSON quirks: trailing commas, raw newlines inside strings,
+ * and truncated closing brackets/braces.
  */
-const llmProjectBlueprintSchema = z.object({
-  schemaVersion: z.string().optional(),
-  project: z.object({
-    name: llmString,
-    slug: z.string().optional(),
-    tagline: llmString,
-    overview: llmString,
-    problemStatement: llmString,
-    targetUsers: z
-      .array(
-        z.object({
-          role: llmString,
-          description: llmString,
-          primaryGoals: z.array(llmString).min(1),
-        }),
-      )
-      .min(1),
-    coreWorkflows: z
-      .array(
-        z.object({
-          name: llmString,
-          trigger: llmString,
-          steps: z.array(llmString).min(1),
-          outcome: llmString,
-          edgeCases: z.array(llmString).optional(),
-          acceptanceChecks: z.array(llmString).optional(),
-        }),
-      )
-      .min(1),
-    businessRules: z.array(llmString).optional(),
-    assumptionsAndUnknowns: z.array(llmString).optional(),
-    inScope: z.array(llmString).optional(),
-    nonGoals: z.array(llmString).optional(),
-  }),
-  builderProfile: builderProfileIdSchema.optional(),
-  agentTargets: z.array(agentTargetIdSchema).optional(),
-  stack: z.object({
-    presetId: stackPresetIdSchema,
-    surface: platformSurfaceSchema.optional(),
-    hasUi: z.boolean(),
-    language: llmString,
-    framework: llmString,
-    styling: z.string().optional(),
-    database: llmString,
-    auth: llmString,
-    deployment: llmString,
-    additionalServices: z.array(llmString).optional(),
-    packages: z
-      .array(
-        z.object({
-          name: llmString,
-          purpose: llmString,
-          officialDocsUrl: z.string().optional(),
-        }),
-      )
-      .optional(),
-  }),
-  architecture: z.object({
-    summary: llmString,
-    architecturalStyle: z.string().optional(),
-    workspaceAndAuthModel: z.string().optional(),
-    folderStructure: z.array(llmString).optional(),
-    systemBoundaries: z
-      .array(
-        z.object({
-          name: llmString,
-          responsibility: llmString,
-          ownsData: z.array(llmString).optional(),
-          forbiddenDependencies: z.array(llmString).optional(),
-        }),
-      )
-      .min(1),
-    dataModelEntities: z
-      .array(
-        z.object({
-          name: llmString,
-          description: llmString,
-          keyFields: z.array(llmString).min(1),
-          ownershipRule: llmString,
-        }),
-      )
-      .optional(),
-    securityInvariants: z.array(llmString).min(1),
-    externalIntegrations: z
-      .array(
-        z.object({
-          name: llmString,
-          purpose: llmString,
-          adapterBoundary: llmString,
-        }),
-      )
-      .optional(),
-  }),
-  buildPlan: z.object({
-    phases: z
-      .array(
-        z.object({
-          id: llmString,
-          title: llmString,
-          dependsOn: z.array(llmString).optional(),
-          goal: llmString,
-          deliverables: z.array(llmString).min(1),
-          acceptanceChecks: z.array(llmString).optional(),
-          verificationGate: llmString,
-        }),
-      )
-      .min(1),
-  }),
-  codeStandards: z.object({
-    namingConventions: z.array(llmString).min(1),
-    typingAndValidationRules: z.array(llmString).min(1),
-    errorHandlingRules: z.array(llmString).min(1),
-    testingRules: z.array(llmString).min(1),
-    definitionOfDone: z.array(llmString).min(1),
-    verificationCommands: z.object({
-      install: llmString,
-      dev: llmString,
-      typecheck: z.string().nullable().optional(),
-      lint: z.string().nullable().optional(),
-      test: llmString,
-      build: llmString,
-    }),
-  }),
-  ui: z
-    .object({
-      designDirection: llmString.optional(),
-      componentLibrary: llmString.optional(),
-      tokens: z
-        .object({
-          primaryColor: llmString.optional(),
-          neutralPalette: llmString.optional(),
-          accentColor: llmString.optional(),
-          fontSans: llmString.optional(),
-          fontMono: llmString.optional(),
-          radiusScale: llmString.optional(),
-        })
-        .optional(),
-      interactionRules: z.array(llmString).optional(),
-      responsiveBreakpoints: z.array(llmString).optional(),
-      accessibilityRules: z.array(llmString).optional(),
-      inspirationSources: z.array(llmString).optional(),
-    })
-    .optional()
-    .nullable(),
-  workflowConfig: z
-    .object({
-      graphifyMode: z.string().optional(),
-      requireFreshSubagentReview: z.boolean().optional(),
-      requireAntiFalsificationAudit: z.boolean().optional(),
-      sharedContentionPaths: z.array(llmString).optional(),
-      domainRiskChecks: z
-        .array(
-          z.object({
-            area: llmString,
-            failureMode: llmString,
-            requiredCheck: llmString,
-          }),
-        )
-        .optional(),
-      companionSkills: z
-        .array(
-          z.object({
-            id: llmString,
-            name: llmString,
-            installCommand: llmString,
-            purpose: llmString,
-            required: z.boolean().optional(),
-          }),
-        )
-        .optional(),
-    })
-    .optional(),
-  gitignoreExtras: z.array(llmString).optional(),
-});
+function repairJsonText(input: string): string {
+  // 1. Escape raw control characters inside double-quoted strings
+  let out = "";
+  let inString = false;
+  let escaped = false;
+  const stack: string[] = [];
 
-type RawLlmBlueprint = z.infer<typeof llmProjectBlueprintSchema>;
+  for (let i = 0; i < input.length; i += 1) {
+    const ch = input[i]!;
+    if (inString) {
+      if (escaped) {
+        out += ch;
+        escaped = false;
+      } else if (ch === "\\") {
+        out += ch;
+        escaped = true;
+      } else if (ch === '"') {
+        out += ch;
+        inString = false;
+      } else if (ch === "\n") {
+        out += "\\n";
+      } else if (ch === "\r") {
+        out += "\\r";
+      } else if (ch === "\t") {
+        out += "\\t";
+      } else {
+        out += ch;
+      }
+      continue;
+    }
+
+    if (ch === '"') {
+      inString = true;
+      out += ch;
+    } else if (ch === "{" || ch === "[") {
+      stack.push(ch === "{" ? "}" : "]");
+      out += ch;
+    } else if (ch === "}" || ch === "]") {
+      if (stack.length > 0 && stack[stack.length - 1] === ch) {
+        stack.pop();
+      }
+      out += ch;
+    } else {
+      out += ch;
+    }
+  }
+
+  // Close an unterminated string if output truncated mid-string
+  if (inString) {
+    if (escaped) {
+      out = out.slice(0, -1);
+    }
+    out += '"';
+  }
+
+  // Remove trailing commas before closing brackets/braces or at EOF
+  out = out.replace(/,\s*([}\]])/g, "$1").replace(/,\s*$/, "");
+
+  // Close any unclosed brackets/braces from truncated output
+  while (stack.length > 0) {
+    out += stack.pop();
+  }
+
+  return out.replace(/,\s*([}\]])/g, "$1");
+}
+
+/**
+ * Provider-agnostic JSON extractor & parser. Handles raw JSON, markdown fences,
+ * `<think>...</think>` reasoning blocks (DeepSeek/Qwen3), trailing commas, and
+ * minor truncation cleanly across Groq, OpenRouter, Gemini, OpenAI, and Claude.
+ */
+export function extractAndParseJson(rawText: string): unknown {
+  const withoutThinking = rawText
+    .replace(/<think>[\s\S]*?<\/think>/gi, "")
+    .replace(/<reasoning>[\s\S]*?<\/reasoning>/gi, "")
+    .trim();
+
+  const unfenced = withoutThinking
+    .replace(/^```(?:json)?\s*/i, "")
+    .replace(/\s*```$/i, "")
+    .trim();
+
+  const candidates = [unfenced];
+  const balanced = extractBalancedJsonObject(unfenced);
+  if (balanced && balanced !== unfenced) {
+    candidates.push(balanced);
+  }
+
+  for (const candidate of candidates) {
+    try {
+      const parsed = JSON.parse(candidate);
+      if (isRecord(parsed)) {
+        return parsed;
+      }
+    } catch {
+      // Try repaired version below
+    }
+
+    try {
+      const repaired = repairJsonText(candidate);
+      const parsed = JSON.parse(repaired);
+      if (isRecord(parsed)) {
+        return parsed;
+      }
+    } catch {
+      // Try next candidate
+    }
+  }
+
+  throw new Error("Model output could not be parsed as valid JSON.");
+}
 
 /**
  * Parses a newline-delimited list of design inspiration URLs or style notes
@@ -281,33 +447,39 @@ export function parseInspirationSources(
   return cleaned;
 }
 
-function nonEmptyList(
-  items: readonly string[] | undefined,
-  fallback: string,
-): string[] {
-  const cleaned = (items ?? []).map((s) => s.trim()).filter(Boolean);
-  return cleaned.length > 0 ? cleaned : [fallback];
-}
-
 /**
  * Heals minor LLM output quirks in ClarificationRound (such as marking 0 or >1
- * options as recommended) before strict domain validation.
+ * options as recommended, missing IDs, or non-string fields) before strict domain validation.
  */
 export function normalizeClarificationRound(
-  raw: z.infer<typeof llmClarificationRoundSchema>,
+  rawInput: unknown,
   roundNumber: 1 | 2,
 ): ClarificationRound {
-  const normalizedQuestions = (raw.questions ?? [])
+  const raw = isRecord(rawInput) ? rawInput : {};
+  const rawQuestions = Array.isArray(raw.questions) ? raw.questions : [];
+
+  const normalizedQuestions = rawQuestions
     .slice(0, 6)
-    .filter((q) => (q.options?.length ?? 0) >= 2)
+    .filter((item): item is Record<string, unknown> => isRecord(item))
     .map((q, qIdx) => {
-      const trimmedOptions = q.options.slice(0, 5).map((opt, oIdx) => ({
-        id: opt.id.trim() || `opt-${qIdx + 1}-${oIdx + 1}`,
-        label: opt.label.trim() || `Option ${oIdx + 1}`,
-        description:
-          opt.description.trim() || opt.label.trim() || "Select this option.",
-        recommended: Boolean(opt.recommended),
-      }));
+      const rawOptions = Array.isArray(q.options)
+        ? q.options.filter((o): o is Record<string, unknown> => isRecord(o))
+        : [];
+
+      if (rawOptions.length < 2) {
+        return null;
+      }
+
+      const trimmedOptions = rawOptions.slice(0, 5).map((opt, oIdx) => {
+        const label = asString(opt.label) || `Option ${oIdx + 1}`;
+        return {
+          id: asString(opt.id) || `opt-${qIdx + 1}-${oIdx + 1}`,
+          label,
+          description:
+            asString(opt.description) || label || "Select this option.",
+          recommended: asBoolean(opt.recommended, false),
+        };
+      });
 
       const firstRecIdx = trimmedOptions.findIndex((o) => o.recommended);
       const chosenRecIdx = firstRecIdx >= 0 ? firstRecIdx : 0;
@@ -318,119 +490,370 @@ export function normalizeClarificationRound(
       }));
 
       return {
-        id: q.id.trim() || `q-${qIdx + 1}`,
-        topic: q.topic.trim() || "Project Setup",
-        question: q.question.trim() || "Which option fits your project best?",
+        id: asString(q.id) || `q-${qIdx + 1}`,
+        topic: asString(q.topic) || "Project Setup",
+        question: asString(q.question) || "Which option fits your project best?",
         whyItMatters:
-          q.whyItMatters.trim() ||
+          asString(q.whyItMatters) ||
           "Shapes your generated project architecture and rules.",
         options: exactOneRecommended,
-        allowCustomInput: q.allowCustomInput ?? true,
+        allowCustomInput: asBoolean(q.allowCustomInput, true),
       };
-    });
+    })
+    .filter((q): q is NonNullable<typeof q> => q !== null);
 
   return clarificationRoundSchema.parse({
     roundNumber,
     summary:
-      raw.summary.trim() ||
+      asString(raw.summary) ||
       "Here are a few quick choices to tailor your project setup.",
-    detectedDecisions: (raw.detectedDecisions ?? [])
-      .map((d) => d.trim())
-      .filter(Boolean),
+    detectedDecisions: asStringArray(raw.detectedDecisions),
     questions: normalizedQuestions,
   });
 }
 
+function resolvePresetId(stack: Record<string, unknown>): StackPresetId {
+  const rawPreset = asString(stack.presetId).toLowerCase();
+  const parsed = stackPresetIdSchema.safeParse(rawPreset);
+  if (parsed.success) return parsed.data;
+
+  const combined =
+    `${rawPreset} ${asString(stack.framework)} ${asString(stack.database)} ${asString(stack.language)}`.toLowerCase();
+
+  if (combined.includes("insforge")) return "nextjs-insforge";
+  if (combined.includes("expo") || combined.includes("react native")) {
+    return "expo-supabase";
+  }
+  if (combined.includes("tauri") || combined.includes("electron")) {
+    return "tauri-desktop";
+  }
+  if (combined.includes("fastapi") || combined.includes("python")) {
+    return "python-fastapi";
+  }
+  if (combined.includes("cli")) return "node-cli";
+  if (combined.includes("supabase") || combined.includes("next")) {
+    return "nextjs-supabase";
+  }
+  return "custom";
+}
+
+function resolveBuilderProfile(
+  value: unknown,
+  enforced?: BuilderProfileId,
+): BuilderProfileId {
+  if (enforced) return enforced;
+  const parsed = builderProfileIdSchema.safeParse(asString(value));
+  return parsed.success ? parsed.data : "first-time";
+}
+
+function resolveAgentTargets(
+  value: unknown,
+  enforced?: readonly AgentTargetId[],
+): AgentTargetId[] {
+  if (enforced && enforced.length > 0) {
+    return Array.from(new Set(enforced));
+  }
+  const fromRaw = Array.isArray(value)
+    ? value
+        .map((item) => agentTargetIdSchema.safeParse(asString(item)))
+        .filter((res) => res.success)
+        .map((res) => res.data)
+    : [];
+
+  return fromRaw.length > 0
+    ? Array.from(new Set(fromRaw))
+    : (["vscode", "t3-code"] as AgentTargetId[]);
+}
+
 /**
- * Normalizes a model-generated blueprint to guarantee compulsory skills,
- * safe kebab-case slugs, resolved platform surface, valid UI defaults,
- * preserved inspiration sources, and exact caller-selected profile/targets.
+ * Normalizes a model-generated blueprint (even from loose/partial open-weight LLM JSON)
+ * by filling any omitted structural defaults from the matching stack preset while preserving
+ * 100% of the LLM's project-specific domain content, compulsory skills, slugs, and targets.
  */
 export function normalizeBlueprint(
-  raw: RawLlmBlueprint | ProjectBlueprint,
+  rawInput: unknown,
   enforce?: {
     builderProfile?: BuilderProfileId;
     agentTargets?: readonly AgentTargetId[];
     inspirationSources?: readonly string[];
   },
 ): ProjectBlueprint {
-  const rawSkills = (raw.workflowConfig?.companionSkills ?? []).map((s) => ({
-    id: s.id.trim(),
-    name: s.name.trim(),
-    installCommand: s.installCommand.trim(),
-    purpose: s.purpose.trim(),
-    required: s.required ?? true,
-  }));
+  const raw = isRecord(rawInput) ? rawInput : {};
+  const rawProject = isRecord(raw.project) ? raw.project : {};
+  const rawStack = isRecord(raw.stack) ? raw.stack : {};
+  const rawArch = isRecord(raw.architecture) ? raw.architecture : {};
+  const rawBuildPlan = isRecord(raw.buildPlan) ? raw.buildPlan : {};
+  const rawStandards = isRecord(raw.codeStandards) ? raw.codeStandards : {};
+  const rawUi = isRecord(raw.ui) ? raw.ui : null;
+  const rawWorkflow = isRecord(raw.workflowConfig) ? raw.workflowConfig : {};
 
-  const existingIds = new Set(rawSkills.map((s) => s.id.toLowerCase()));
-  const mergedSkills = [...rawSkills];
+  const resolvedProfile = resolveBuilderProfile(
+    raw.builderProfile,
+    enforce?.builderProfile,
+  );
+  const resolvedTargets = resolveAgentTargets(
+    raw.agentTargets,
+    enforce?.agentTargets,
+  );
+  const resolvedPresetId = resolvePresetId(rawStack);
 
-  for (const requiredSkill of UNIVERSAL_COMPANION_SKILLS) {
-    if (!existingIds.has(requiredSkill.id)) {
-      mergedSkills.unshift({ ...requiredSkill });
-    }
-  }
+  const projectName = (asString(rawProject.name) || "My Application").slice(
+    0,
+    100,
+  );
+  const projectTagline =
+    asString(rawProject.tagline) ||
+    `${projectName} built with a validated Graph Engineering workflow.`;
+  const projectOverview = asString(rawProject.overview) || projectTagline;
 
-  const resolvedTargets = Array.from(
-    new Set(
-      enforce?.agentTargets && enforce.agentTargets.length > 0
-        ? enforce.agentTargets
-        : raw.agentTargets && raw.agentTargets.length > 0
-          ? raw.agentTargets
-          : (["vscode", "t3-code"] as AgentTargetId[]),
-    ),
+  const seed = createBlueprintFromPreset({
+    projectName,
+    tagline: projectTagline,
+    overview: projectOverview,
+    presetId: resolvedPresetId,
+    builderProfile: resolvedProfile,
+    agentTargets: resolvedTargets,
+  });
+
+  const rawSurfaceParsed = platformSurfaceSchema.safeParse(
+    asString(rawStack.surface).toLowerCase(),
+  );
+  const rawSurface: PlatformSurface | undefined = rawSurfaceParsed.success
+    ? rawSurfaceParsed.data
+    : undefined;
+
+  const hasUi = asBoolean(
+    rawStack.hasUi,
+    rawSurface ? rawSurface !== "cli" && rawSurface !== "api" : seed.stack.hasUi,
   );
 
-  const fallbackUi = createBlueprintFromPreset({
-    projectName: "App",
-    tagline: "Application",
-    overview: "Application",
-    presetId: "nextjs-supabase",
-    builderProfile: "first-time",
-    agentTargets: ["t3-code"],
-  }).ui!;
+  const rawPackages = Array.isArray(rawStack.packages)
+    ? rawStack.packages.filter((p): p is Record<string, unknown> => isRecord(p))
+    : [];
+  const cleanPackages = rawPackages
+    .map((p) => {
+      const name = asString(p.name);
+      const purpose = asString(p.purpose);
+      const url = asString(p.officialDocsUrl);
+      if (!name || !purpose) return null;
+      return {
+        name,
+        purpose,
+        ...(url && /^https?:\/\/\S+$/i.test(url)
+          ? { officialDocsUrl: url }
+          : {}),
+      };
+    })
+    .filter((p): p is NonNullable<typeof p> => p !== null);
+
+  const normalizedStackBase = {
+    presetId: resolvedPresetId,
+    hasUi,
+    language: asString(rawStack.language) || seed.stack.language,
+    framework: asString(rawStack.framework) || seed.stack.framework,
+    ...(asString(rawStack.styling) || seed.stack.styling
+      ? { styling: asString(rawStack.styling) || seed.stack.styling }
+      : {}),
+    database: asString(rawStack.database) || seed.stack.database,
+    auth: asString(rawStack.auth) || seed.stack.auth,
+    deployment: asString(rawStack.deployment) || seed.stack.deployment,
+    additionalServices: asStringArray(rawStack.additionalServices),
+    packages: cleanPackages.length > 0 ? cleanPackages : seed.stack.packages,
+  };
+
+  const resolvedSurface = resolveStackSurface({
+    ...normalizedStackBase,
+    surface: rawSurface,
+  });
+
+  // Target users
+  const rawTargetUsers = Array.isArray(rawProject.targetUsers)
+    ? rawProject.targetUsers.filter((u): u is Record<string, unknown> =>
+        isRecord(u),
+      )
+    : [];
+  const targetUsers =
+    rawTargetUsers.length > 0
+      ? rawTargetUsers.map((u) => ({
+          role: asString(u.role) || "End User",
+          description: asString(u.description) || "Primary application user",
+          primaryGoals: nonEmptyList(
+            asStringArray(u.primaryGoals),
+            "Complete core tasks",
+          ),
+        }))
+      : seed.project.targetUsers;
+
+  // Core workflows
+  const rawWorkflows = Array.isArray(rawProject.coreWorkflows)
+    ? rawProject.coreWorkflows.filter((wf): wf is Record<string, unknown> =>
+        isRecord(wf),
+      )
+    : [];
+  const coreWorkflows =
+    rawWorkflows.length > 0
+      ? rawWorkflows.map((wf) => {
+          const edgeCases = asStringArray(wf.edgeCases);
+          const acceptanceChecks = asStringArray(wf.acceptanceChecks);
+          return {
+            name: asString(wf.name) || "Core Workflow",
+            trigger: asString(wf.trigger) || "User initiates workflow",
+            steps: nonEmptyList(
+              asStringArray(wf.steps),
+              "Execute primary workflow action",
+            ),
+            outcome: asString(wf.outcome) || "Action completed and persisted",
+            ...(edgeCases.length > 0 ? { edgeCases } : {}),
+            ...(acceptanceChecks.length > 0 ? { acceptanceChecks } : {}),
+          };
+        })
+      : seed.project.coreWorkflows;
+
+  // Architecture
+  const rawBoundaries = Array.isArray(rawArch.systemBoundaries)
+    ? rawArch.systemBoundaries.filter((b): b is Record<string, unknown> =>
+        isRecord(b),
+      )
+    : [];
+  const systemBoundaries =
+    rawBoundaries.length > 0
+      ? rawBoundaries
+          .map((b) => ({
+            name: asString(b.name),
+            responsibility: asString(b.responsibility),
+            ownsData: asStringArray(b.ownsData),
+            forbiddenDependencies: asStringArray(b.forbiddenDependencies),
+          }))
+          .filter((b) => b.name && b.responsibility)
+      : seed.architecture.systemBoundaries;
+
+  const rawEntities = Array.isArray(rawArch.dataModelEntities)
+    ? rawArch.dataModelEntities.filter((e): e is Record<string, unknown> =>
+        isRecord(e),
+      )
+    : [];
+  const dataModelEntities =
+    rawEntities.length > 0
+      ? rawEntities.map((e) => ({
+          name: asString(e.name) || "Entity",
+          description: asString(e.description) || "Core domain record",
+          keyFields: nonEmptyList(asStringArray(e.keyFields), "id"),
+          ownershipRule:
+            asString(e.ownershipRule) || "Scoped to authenticated owner",
+        }))
+      : seed.architecture.dataModelEntities;
+
+  const rawIntegrations = Array.isArray(rawArch.externalIntegrations)
+    ? rawArch.externalIntegrations.filter((ext): ext is Record<string, unknown> =>
+        isRecord(ext),
+      )
+    : [];
+  const externalIntegrations = rawIntegrations
+    .map((ext) => ({
+      name: asString(ext.name),
+      purpose: asString(ext.purpose),
+      adapterBoundary: asString(ext.adapterBoundary) || "src/lib/integrations/",
+    }))
+    .filter((ext) => ext.name && ext.purpose);
+
+  // Build phases
+  const rawPhases = Array.isArray(rawBuildPlan.phases)
+    ? rawBuildPlan.phases.filter((p): p is Record<string, unknown> =>
+        isRecord(p),
+      )
+    : [];
+  const phases =
+    rawPhases.length > 0
+      ? rawPhases.map((p, idx) => ({
+          id: asString(p.id) || `phase-${idx + 1}`,
+          title: asString(p.title) || `Phase ${idx + 1}`,
+          dependsOn: asStringArray(p.dependsOn),
+          goal: asString(p.goal) || "Deliver phase milestone",
+          deliverables: nonEmptyList(
+            asStringArray(p.deliverables),
+            "Implemented and tested phase module",
+          ),
+          acceptanceChecks: asStringArray(p.acceptanceChecks),
+          verificationGate:
+            asString(p.verificationGate) ||
+            "All phase tests and build checks pass",
+        }))
+      : seed.buildPlan.phases;
+
+  // Code standards & verification commands
+  const rawCmds = isRecord(rawStandards.verificationCommands)
+    ? rawStandards.verificationCommands
+    : {};
+  const verificationCommands = {
+    install:
+      asString(rawCmds.install) ||
+      seed.codeStandards.verificationCommands.install,
+    dev: asString(rawCmds.dev) || seed.codeStandards.verificationCommands.dev,
+    typecheck:
+      rawCmds.typecheck === null
+        ? null
+        : asString(rawCmds.typecheck) ||
+          seed.codeStandards.verificationCommands.typecheck,
+    lint:
+      rawCmds.lint === null
+        ? null
+        : asString(rawCmds.lint) || seed.codeStandards.verificationCommands.lint,
+    test:
+      asString(rawCmds.test) || seed.codeStandards.verificationCommands.test,
+    build:
+      asString(rawCmds.build) || seed.codeStandards.verificationCommands.build,
+  };
+
+  // UI
+  const fallbackUi =
+    seed.ui ??
+    createBlueprintFromPreset({
+      projectName: "App",
+      tagline: "Application",
+      overview: "Application",
+      presetId: "nextjs-supabase",
+      builderProfile: "first-time",
+      agentTargets: ["t3-code"],
+    }).ui!;
+
+  const rawTokens = rawUi && isRecord(rawUi.tokens) ? rawUi.tokens : {};
   const mergedInspiration = parseInspirationSources([
     ...(enforce?.inspirationSources ?? []),
-    ...(raw.ui?.inspirationSources ?? []),
+    ...(rawUi ? asStringArray(rawUi.inspirationSources) : []),
   ]);
 
-  const resolvedUi = raw.stack.hasUi
+  const resolvedUi = hasUi
     ? {
         designDirection:
-          raw.ui?.designDirection?.trim() || fallbackUi.designDirection,
+          (rawUi ? asString(rawUi.designDirection) : "") ||
+          fallbackUi.designDirection,
         componentLibrary:
-          raw.ui?.componentLibrary?.trim() || fallbackUi.componentLibrary,
+          (rawUi ? asString(rawUi.componentLibrary) : "") ||
+          fallbackUi.componentLibrary,
         tokens: {
           primaryColor:
-            raw.ui?.tokens?.primaryColor?.trim() ||
-            fallbackUi.tokens.primaryColor,
+            asString(rawTokens.primaryColor) || fallbackUi.tokens.primaryColor,
           neutralPalette:
-            raw.ui?.tokens?.neutralPalette?.trim() ||
+            asString(rawTokens.neutralPalette) ||
             fallbackUi.tokens.neutralPalette,
           accentColor:
-            raw.ui?.tokens?.accentColor?.trim() || fallbackUi.tokens.accentColor,
-          fontSans:
-            raw.ui?.tokens?.fontSans?.trim() || fallbackUi.tokens.fontSans,
-          fontMono:
-            raw.ui?.tokens?.fontMono?.trim() || fallbackUi.tokens.fontMono,
+            asString(rawTokens.accentColor) || fallbackUi.tokens.accentColor,
+          fontSans: asString(rawTokens.fontSans) || fallbackUi.tokens.fontSans,
+          fontMono: asString(rawTokens.fontMono) || fallbackUi.tokens.fontMono,
           radiusScale:
-            raw.ui?.tokens?.radiusScale?.trim() ||
-            fallbackUi.tokens.radiusScale,
+            asString(rawTokens.radiusScale) || fallbackUi.tokens.radiusScale,
         },
         interactionRules:
-          raw.ui?.interactionRules?.filter((s) => s.trim().length > 0)
-            ?.length
-            ? raw.ui.interactionRules.map((s) => s.trim()).filter(Boolean)
+          rawUi && asStringArray(rawUi.interactionRules).length > 0
+            ? asStringArray(rawUi.interactionRules)
             : [...fallbackUi.interactionRules],
         responsiveBreakpoints:
-          raw.ui?.responsiveBreakpoints?.filter((s) => s.trim().length > 0)
-            ?.length
-            ? raw.ui.responsiveBreakpoints.map((s) => s.trim()).filter(Boolean)
+          rawUi && asStringArray(rawUi.responsiveBreakpoints).length > 0
+            ? asStringArray(rawUi.responsiveBreakpoints)
             : [...fallbackUi.responsiveBreakpoints],
         accessibilityRules:
-          raw.ui?.accessibilityRules?.filter((s) => s.trim().length > 0)
-            ?.length
-            ? raw.ui.accessibilityRules.map((s) => s.trim()).filter(Boolean)
+          rawUi && asStringArray(rawUi.accessibilityRules).length > 0
+            ? asStringArray(rawUi.accessibilityRules)
             : [...fallbackUi.accessibilityRules],
         ...(mergedInspiration.length > 0
           ? { inspirationSources: mergedInspiration }
@@ -438,230 +861,146 @@ export function normalizeBlueprint(
       }
     : undefined;
 
-  const cleanPackages = (raw.stack.packages ?? [])
-    .filter((p) => p.name.trim() && p.purpose.trim())
-    .map((p) => {
-      const url = p.officialDocsUrl?.trim();
-      return {
-        name: p.name.trim(),
-        purpose: p.purpose.trim(),
-        ...(url && /^https?:\/\/\S+$/i.test(url)
-          ? { officialDocsUrl: url }
-          : {}),
-      };
-    });
+  // Companion skills & workflowConfig
+  const rawSkillsList = Array.isArray(rawWorkflow.companionSkills)
+    ? rawWorkflow.companionSkills.filter((s): s is Record<string, unknown> =>
+        isRecord(s),
+      )
+    : [];
+  const rawSkills = rawSkillsList
+    .map((s) => ({
+      id: asString(s.id),
+      name: asString(s.name),
+      installCommand: asString(s.installCommand),
+      purpose: asString(s.purpose),
+      required: asBoolean(s.required, true),
+    }))
+    .filter((s) => s.id && s.name && s.installCommand && s.purpose);
 
-  const normalizedStack = {
-    presetId: raw.stack.presetId,
-    hasUi: raw.stack.hasUi,
-    language: raw.stack.language.trim(),
-    framework: raw.stack.framework.trim(),
-    ...(raw.stack.styling?.trim() ? { styling: raw.stack.styling.trim() } : {}),
-    database: raw.stack.database.trim(),
-    auth: raw.stack.auth.trim(),
-    deployment: raw.stack.deployment.trim(),
-    additionalServices: (raw.stack.additionalServices ?? [])
-      .map((s) => s.trim())
-      .filter(Boolean),
-    packages: cleanPackages,
-  };
+  const existingIds = new Set(rawSkills.map((s) => s.id.toLowerCase()));
+  const mergedSkills = [...rawSkills];
+  for (const requiredSkill of UNIVERSAL_COMPANION_SKILLS) {
+    if (!existingIds.has(requiredSkill.id)) {
+      mergedSkills.unshift({ ...requiredSkill });
+    }
+  }
+
+  const sharedContentionPaths = asStringArray(
+    rawWorkflow.sharedContentionPaths,
+  );
+  const rawDomainRisks = Array.isArray(rawWorkflow.domainRiskChecks)
+    ? rawWorkflow.domainRiskChecks.filter((r): r is Record<string, unknown> =>
+        isRecord(r),
+      )
+    : [];
+  const domainRiskChecks = rawDomainRisks
+    .map((r) => ({
+      area: asString(r.area),
+      failureMode: asString(r.failureMode),
+      requiredCheck: asString(r.requiredCheck),
+    }))
+    .filter((r) => r.area && r.failureMode && r.requiredCheck);
+
+  const folderStructure = asStringArray(rawArch.folderStructure);
+  const architecturalStyle = asString(rawArch.architecturalStyle);
+  const workspaceAndAuthModel = asString(rawArch.workspaceAndAuthModel);
 
   const candidate = {
     schemaVersion: "1.0" as const,
     project: {
-      name: raw.project.name.trim().slice(0, 100),
-      slug: slugifyProjectName(raw.project.slug || raw.project.name),
-      tagline: raw.project.tagline.trim(),
-      overview: raw.project.overview.trim(),
-      problemStatement: raw.project.problemStatement.trim(),
-      targetUsers: raw.project.targetUsers.map((u) => ({
-        role: u.role.trim() || "End User",
-        description: u.description.trim() || "Primary application user",
-        primaryGoals: nonEmptyList(u.primaryGoals, "Complete core tasks"),
-      })),
-      coreWorkflows: raw.project.coreWorkflows.map((wf) => ({
-        name: wf.name.trim() || "Core Workflow",
-        trigger: wf.trigger.trim() || "User initiates workflow",
-        steps: nonEmptyList(wf.steps, "Execute primary workflow action"),
-        outcome: wf.outcome.trim() || "Action completed and persisted",
-        ...(wf.edgeCases?.filter((s) => s.trim()).length
-          ? { edgeCases: wf.edgeCases.map((s) => s.trim()).filter(Boolean) }
-          : {}),
-        ...(wf.acceptanceChecks?.filter((s) => s.trim()).length
-          ? {
-              acceptanceChecks: wf.acceptanceChecks
-                .map((s) => s.trim())
-                .filter(Boolean),
-            }
-          : {}),
-      })),
-      businessRules: (raw.project.businessRules ?? [])
-        .map((s) => s.trim())
-        .filter(Boolean),
-      assumptionsAndUnknowns: (raw.project.assumptionsAndUnknowns ?? [])
-        .map((s) => s.trim())
-        .filter(Boolean),
+      name: projectName,
+      slug: slugifyProjectName(asString(rawProject.slug) || projectName),
+      tagline: projectTagline,
+      overview: projectOverview,
+      problemStatement:
+        asString(rawProject.problemStatement) || seed.project.problemStatement,
+      targetUsers,
+      coreWorkflows,
+      businessRules: asStringArray(rawProject.businessRules),
+      assumptionsAndUnknowns: asStringArray(rawProject.assumptionsAndUnknowns),
       inScope:
-        raw.project.inScope?.filter((s) => s.trim()).length
-          ? raw.project.inScope.map((s) => s.trim()).filter(Boolean)
+        asStringArray(rawProject.inScope).length > 0
+          ? asStringArray(rawProject.inScope)
           : ["Core v1 application workflows"],
       nonGoals:
-        raw.project.nonGoals?.filter((s) => s.trim()).length
-          ? raw.project.nonGoals.map((s) => s.trim()).filter(Boolean)
+        asStringArray(rawProject.nonGoals).length > 0
+          ? asStringArray(rawProject.nonGoals)
           : ["Out-of-scope enterprise add-ons deferred beyond v1"],
     },
-    builderProfile:
-      enforce?.builderProfile ?? raw.builderProfile ?? "first-time",
+    builderProfile: resolvedProfile,
     agentTargets: resolvedTargets,
     stack: {
-      ...normalizedStack,
-      surface: resolveStackSurface({
-        ...normalizedStack,
-        surface: raw.stack.surface,
-      }),
+      ...normalizedStackBase,
+      surface: resolvedSurface,
     },
     architecture: {
-      summary: raw.architecture.summary.trim(),
-      ...(raw.architecture.architecturalStyle?.trim()
-        ? { architecturalStyle: raw.architecture.architecturalStyle.trim() }
-        : {}),
-      ...(raw.architecture.workspaceAndAuthModel?.trim()
-        ? {
-            workspaceAndAuthModel:
-              raw.architecture.workspaceAndAuthModel.trim(),
-          }
-        : {}),
-      ...(raw.architecture.folderStructure?.filter((s) => s.trim()).length
-        ? {
-            folderStructure: raw.architecture.folderStructure
-              .map((s) => s.trim())
-              .filter(Boolean),
-          }
-        : {}),
-      systemBoundaries: raw.architecture.systemBoundaries.map((b) => ({
-        name: b.name.trim(),
-        responsibility: b.responsibility.trim(),
-        ownsData: (b.ownsData ?? []).map((s) => s.trim()).filter(Boolean),
-        forbiddenDependencies: (b.forbiddenDependencies ?? [])
-          .map((s) => s.trim())
-          .filter(Boolean),
-      })),
-      dataModelEntities: (raw.architecture.dataModelEntities ?? []).map(
-        (e) => ({
-          name: e.name.trim() || "Entity",
-          description: e.description.trim() || "Core domain record",
-          keyFields: nonEmptyList(e.keyFields, "id"),
-          ownershipRule:
-            e.ownershipRule.trim() || "Scoped to authenticated owner",
-        }),
-      ),
+      summary: asString(rawArch.summary) || seed.architecture.summary,
+      ...(architecturalStyle ? { architecturalStyle } : {}),
+      ...(workspaceAndAuthModel ? { workspaceAndAuthModel } : {}),
+      ...(folderStructure.length > 0 ? { folderStructure } : {}),
+      systemBoundaries:
+        systemBoundaries.length > 0
+          ? systemBoundaries
+          : seed.architecture.systemBoundaries,
+      dataModelEntities,
       securityInvariants: nonEmptyList(
-        raw.architecture.securityInvariants,
+        asStringArray(rawArch.securityInvariants),
         "Verify authentication and ownership on every private read and write",
       ),
-      externalIntegrations: (raw.architecture.externalIntegrations ?? []).map(
-        (ext) => ({
-          name: ext.name.trim(),
-          purpose: ext.purpose.trim(),
-          adapterBoundary: ext.adapterBoundary.trim(),
-        }),
-      ),
+      externalIntegrations,
     },
     buildPlan: {
-      phases: raw.buildPlan.phases.map((p, idx) => ({
-        id: p.id.trim() || `phase-${idx + 1}`,
-        title: p.title.trim() || `Phase ${idx + 1}`,
-        dependsOn: (p.dependsOn ?? []).map((s) => s.trim()).filter(Boolean),
-        goal: p.goal.trim() || "Deliver phase milestone",
-        deliverables: nonEmptyList(
-          p.deliverables,
-          "Implemented and tested phase module",
-        ),
-        acceptanceChecks: (p.acceptanceChecks ?? [])
-          .map((s) => s.trim())
-          .filter(Boolean),
-        verificationGate:
-          p.verificationGate.trim() ||
-          "All phase tests and build checks pass",
-      })),
+      phases,
     },
     codeStandards: {
       namingConventions: nonEmptyList(
-        raw.codeStandards.namingConventions,
-        "Use clear, consistent domain-aligned names",
+        asStringArray(rawStandards.namingConventions),
+        seed.codeStandards.namingConventions[0] ??
+          "Use clear, consistent domain-aligned names",
       ),
       typingAndValidationRules: nonEmptyList(
-        raw.codeStandards.typingAndValidationRules,
-        "Validate all external and API inputs with strict runtime schemas",
+        asStringArray(rawStandards.typingAndValidationRules),
+        seed.codeStandards.typingAndValidationRules[0] ??
+          "Validate all external and API inputs with strict runtime schemas",
       ),
       errorHandlingRules: nonEmptyList(
-        raw.codeStandards.errorHandlingRules,
-        "Return safe, actionable errors without exposing internal secrets",
+        asStringArray(rawStandards.errorHandlingRules),
+        seed.codeStandards.errorHandlingRules[0] ??
+          "Return safe, actionable errors without exposing internal secrets",
       ),
       testingRules: nonEmptyList(
-        raw.codeStandards.testingRules,
-        "Cover core domain and API seams with automated tests",
+        asStringArray(rawStandards.testingRules),
+        seed.codeStandards.testingRules[0] ??
+          "Cover core domain and API seams with automated tests",
       ),
       definitionOfDone: nonEmptyList(
-        raw.codeStandards.definitionOfDone,
-        "Typecheck, lint, tests, and build pass cleanly",
+        asStringArray(rawStandards.definitionOfDone),
+        seed.codeStandards.definitionOfDone[0] ??
+          "Typecheck, lint, tests, and build pass cleanly",
       ),
-      verificationCommands: {
-        install: raw.codeStandards.verificationCommands.install.trim(),
-        dev: raw.codeStandards.verificationCommands.dev.trim(),
-        typecheck:
-          raw.codeStandards.verificationCommands.typecheck?.trim() || null,
-        lint: raw.codeStandards.verificationCommands.lint?.trim() || null,
-        test: raw.codeStandards.verificationCommands.test.trim(),
-        build: raw.codeStandards.verificationCommands.build.trim(),
-      },
+      verificationCommands,
     },
     ...(resolvedUi ? { ui: resolvedUi } : {}),
     workflowConfig: {
       graphifyMode: "ast-zero-credit" as const,
-      requireFreshSubagentReview:
-        raw.workflowConfig?.requireFreshSubagentReview ?? true,
+      requireFreshSubagentReview: asBoolean(
+        rawWorkflow.requireFreshSubagentReview,
+        true,
+      ),
       requireAntiFalsificationAudit: true,
-      ...(raw.workflowConfig?.sharedContentionPaths?.filter((s) => s.trim())
-        .length
-        ? {
-            sharedContentionPaths: raw.workflowConfig.sharedContentionPaths
-              .map((s) => s.trim())
-              .filter(Boolean),
-          }
-        : {}),
-      ...(raw.workflowConfig?.domainRiskChecks?.length
-        ? { domainRiskChecks: raw.workflowConfig.domainRiskChecks }
-        : {}),
+      ...(sharedContentionPaths.length > 0 ? { sharedContentionPaths } : {}),
+      ...(domainRiskChecks.length > 0 ? { domainRiskChecks } : {}),
       companionSkills: mergedSkills,
     },
-    gitignoreExtras: (raw.gitignoreExtras ?? [])
-      .map((s) => s.trim())
-      .filter(Boolean),
+    gitignoreExtras: asStringArray(raw.gitignoreExtras),
   };
 
   return projectBlueprintSchema.parse(candidate);
 }
 
-function resolveObjectGenerationMode(
-  credentials?: ByokCredentials,
-): "json" | "auto" {
-  // WHY: Groq, OpenRouter, and custom OpenAI-compatible gateways use structuredOutputs: false.
-  // Without mode: "json", AI SDK defaults to mode: "tool", and Groq's Llama tool-call parser
-  // fails with "Failed to parse tool call arguments as JSON" on large nested ProjectBlueprint payloads.
-  if (
-    credentials?.baseUrl ||
-    credentials?.provider === "groq" ||
-    credentials?.provider === "openrouter"
-  ) {
-    return "json";
-  }
-  return "auto";
-}
-
 function buildProviderOptionsForModel(modelId: string) {
   // Cap reasoning latency on Gemini 2.5 Flash so large blueprint JSON returns in seconds
-  // without risking serverless timeouts; skip on 2.0/Pro/3.x/OpenAI/Anthropic.
+  // without risking serverless timeouts; skip on 2.0/Pro/3.x/OpenAI/Anthropic/Groq/OpenRouter.
   if (modelId.includes("2.5-flash")) {
     return {
       google: {
@@ -672,25 +1011,65 @@ function buildProviderOptionsForModel(modelId: string) {
   return undefined;
 }
 
-async function executeWithModel<T>(
-  params: { credentials?: ByokCredentials; modelOverride?: LanguageModelV1 },
-  executor: (
+/**
+ * Executes a universal, provider-agnostic `generateText` call + resilient JSON
+ * extraction/repair + validation inside `runWithAutoModelFallback`.
+ *
+ * WHY: Provider-specific `generateObject` / `response_format` / tool-calling modes fail
+ * inconsistently across Groq (`tool_use_failed` / `json_validate_failed`), Gemini
+ * (`response_schema` grammar compiler 400s), OpenRouter `:free` models, and custom gateways.
+ * Plain `generateText` + explicit JSON contract + resilient extraction + self-healing
+ * normalizers works identically across every provider and fails over cleanly on bad output.
+ */
+async function generateValidatedJson<T>(
+  params: {
+    credentials?: ByokCredentials;
+    modelOverride?: LanguageModelV1;
+    system: string;
+    prompt: string;
+    jsonContract: string;
+    maxTokens: number;
+    firstAttemptTimeoutMs: number;
+  },
+  normalizeAndValidate: (parsed: unknown) => T,
+): Promise<T> {
+  const fullSystem = `${params.system}\n\n${params.jsonContract}`;
+
+  const runOnce = async (
     model: LanguageModelV1,
     modelId: string,
     abortSignal?: AbortSignal,
-  ) => Promise<T>,
-  firstAttemptTimeoutMs = 36_000,
-): Promise<T> {
+  ): Promise<T> => {
+    const { text } = await generateText({
+      model,
+      system: fullSystem,
+      prompt: params.prompt,
+      temperature: 0.2,
+      maxTokens: params.maxTokens,
+      maxRetries: 0,
+      abortSignal,
+      providerOptions: buildProviderOptionsForModel(modelId),
+    });
+
+    const parsed = extractAndParseJson(text);
+    return normalizeAndValidate(parsed);
+  };
+
   if (params.modelOverride) {
-    return executor(params.modelOverride, params.modelOverride.modelId);
+    return runOnce(params.modelOverride, params.modelOverride.modelId);
   }
   if (!params.credentials) {
     throw new Error("Either credentials or modelOverride is required.");
   }
+
   return runWithAutoModelFallback(
     params.credentials,
-    (model, modelId, abortSignal) => executor(model, modelId, abortSignal),
-    { firstAttemptTimeoutMs, maxTotalBudgetMs: 54_000, maxCandidates: 3 },
+    (model, modelId, abortSignal) => runOnce(model, modelId, abortSignal),
+    {
+      firstAttemptTimeoutMs: params.firstAttemptTimeoutMs,
+      maxTotalBudgetMs: 54_000,
+      maxCandidates: 3,
+    },
   );
 }
 
@@ -713,26 +1092,18 @@ export async function analyzeSpecification(params: {
     inspirationSources: params.inspirationSources,
   });
 
-  const objectMode = resolveObjectGenerationMode(params.credentials);
-
-  const { object } = await executeWithModel(
-    params,
-    (model, modelId, abortSignal) =>
-      generateObject({
-        model,
-        mode: objectMode,
-        schema: llmClarificationRoundSchema,
-        system,
-        prompt,
-        temperature: 0.2,
-        maxRetries: 0,
-        abortSignal,
-        providerOptions: buildProviderOptionsForModel(modelId),
-      }),
-    32_000,
+  return generateValidatedJson(
+    {
+      credentials: params.credentials,
+      modelOverride: params.modelOverride,
+      system,
+      prompt,
+      jsonContract: CLARIFICATION_JSON_CONTRACT,
+      maxTokens: 4096,
+      firstAttemptTimeoutMs: 32_000,
+    },
+    (parsed) => normalizeClarificationRound(parsed, params.roundNumber),
   );
-
-  return normalizeClarificationRound(object, params.roundNumber);
 }
 
 export async function generateProjectBlueprint(params: {
@@ -754,30 +1125,24 @@ export async function generateProjectBlueprint(params: {
     inspirationSources: parsedInspiration,
   });
 
-  const objectMode = resolveObjectGenerationMode(params.credentials);
-
-  const { object } = await executeWithModel(
-    params,
-    (model, modelId, abortSignal) =>
-      generateObject({
-        model,
-        mode: objectMode,
-        schema: llmProjectBlueprintSchema,
-        system,
-        prompt,
-        temperature: 0.2,
-        maxRetries: 0,
-        abortSignal,
-        providerOptions: buildProviderOptionsForModel(modelId),
+  const blueprint = await generateValidatedJson(
+    {
+      credentials: params.credentials,
+      modelOverride: params.modelOverride,
+      system,
+      prompt,
+      jsonContract: BLUEPRINT_JSON_CONTRACT,
+      maxTokens: 8192,
+      firstAttemptTimeoutMs: 42_000,
+    },
+    (parsed) =>
+      normalizeBlueprint(parsed, {
+        builderProfile: params.builderProfile,
+        agentTargets: params.agentTargets,
+        inspirationSources: parsedInspiration,
       }),
-    42_000,
   );
 
-  const blueprint = normalizeBlueprint(object, {
-    builderProfile: params.builderProfile,
-    agentTargets: params.agentTargets,
-    inspirationSources: parsedInspiration,
-  });
   const bundle = renderProjectBundle(blueprint);
   const validation = validateGeneratedBundle(bundle);
 
@@ -795,26 +1160,19 @@ export async function tweakProjectBlueprint(params: {
     tweakRequest: params.tweakRequest,
   });
 
-  const objectMode = resolveObjectGenerationMode(params.credentials);
-
-  const { object } = await executeWithModel(
-    params,
-    (model, modelId, abortSignal) =>
-      generateObject({
-        model,
-        mode: objectMode,
-        schema: llmProjectBlueprintSchema,
-        system,
-        prompt,
-        temperature: 0.2,
-        maxRetries: 0,
-        abortSignal,
-        providerOptions: buildProviderOptionsForModel(modelId),
-      }),
-    42_000,
+  const blueprint = await generateValidatedJson(
+    {
+      credentials: params.credentials,
+      modelOverride: params.modelOverride,
+      system,
+      prompt,
+      jsonContract: BLUEPRINT_JSON_CONTRACT,
+      maxTokens: 8192,
+      firstAttemptTimeoutMs: 42_000,
+    },
+    (parsed) => normalizeBlueprint(parsed),
   );
 
-  const blueprint = normalizeBlueprint(object);
   const bundle = renderProjectBundle(blueprint);
   const validation = validateGeneratedBundle(bundle);
 
