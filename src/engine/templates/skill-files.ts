@@ -72,8 +72,9 @@ Design every feature so 95% of its behavior can be proven via fast local CLI che
 ${renderDomainRiskChecks(blueprint)}
 - Sequence tasks that touch shared contention paths (\`context/architecture.md\`) so parallel workers never collide.
 
-## 3. Triage Decisions Proportionally
+## 3. Triage Decisions Proportionally & Evolve Context Beyond v1
 - Follow settled decisions in \`context/\` directly (cite the owning file rather than copying its rules).
+- **Going Beyond Initial Phases:** \`context/build-plan.md\` only covers initial v1 milestones. When the user requests a new v2+ feature, promotes a former v1 non-goal, or introduces a new package, external skill, or MCP server, include an explicit task in the blueprint to update \`context/project-overview.md\`, \`context/architecture.md\`, or \`context/library-docs.md\` so durable context evolves cleanly alongside the code.
 - Decide ordinary implementation details cleanly using \`context/code-standards.md\`.
 - Ask **one focused question at a time** (recommending the strongest option) only for genuine product, schema, or security trade-offs.
 

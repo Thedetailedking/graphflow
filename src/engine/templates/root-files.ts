@@ -279,6 +279,7 @@ Every bug fix, \`/review\` repair, or repeated user instruction (*"stop doing…
 - Enforce authentication and tenant/ownership permissions on the server on every private read and write.
 - Keep external SDKs behind project-owned adapters defined in \`context/architecture.md\` and \`context/library-docs.md\`.
 - Write clean, self-explanatory code: **omit narration/rationalization comments**, and write concise **\`WHY\` / invariant comments** wherever types alone cannot express a critical safeguard or constraint (\`context/code-standards.md\`).
+- **Post-Plan Evolution, New Skills & MCP Tools:** \`context/build-plan.md\` covers initial v1 milestones only—beyond those phases, \`/graph <any new feature>\` continues indefinitely via \`context/blueprints/<feature-slug>.md\`. Whenever user-approved work promotes a former v1 non-goal, adds a new data entity/service/package, or installs an external skill or MCP tool, update the owning \`context/*\` file (\`context/project-overview.md\`, \`context/architecture.md\`, \`context/library-docs.md\`) in the same wave${layout.includeClaudeMd ? " and keep `.claude/skills/` synced with `.agents/skills/`" : ""} so durable docs never drift behind live code.
 - Reconcile active Git branch, working tree, \`.graph/runs/\`, and \`memory.md\` before acting.
 ${uiWorkflowBlock}${nextjsRuleBlock}
 ## Exact Stack Verification Commands
