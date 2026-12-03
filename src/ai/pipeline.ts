@@ -254,11 +254,21 @@ function asBoolean(value: unknown, fallback: boolean): boolean {
   return fallback;
 }
 
+function healEcosystemDrift(text: string): string {
+  return text
+    .replace(/\.graphify\/ast-index\.json/gi, "graphify-out/graph.json")
+    .replace(/\.graphify\/[a-z0-9._-]*/gi, "graphify-out/graph.json")
+    .replace(/\bJest\s+with\s+convex\/testing\b/gi, "Vitest with convex-test")
+    .replace(/\bconvex\/testing\b/g, "convex-test");
+}
+
 function nonEmptyList(
   items: readonly string[] | undefined,
   fallback: string,
 ): string[] {
-  const cleaned = (items ?? []).map((s) => s.trim()).filter(Boolean);
+  const cleaned = (items ?? [])
+    .map((s) => healEcosystemDrift(s.trim()))
+    .filter(Boolean);
   return cleaned.length > 0 ? cleaned : [fallback];
 }
 
@@ -766,16 +776,19 @@ export function normalizeBlueprint(
     rawPhases.length > 0
       ? rawPhases.map((p, idx) => ({
           id: asString(p.id) || `phase-${idx + 1}`,
-          title: asString(p.title) || `Phase ${idx + 1}`,
+          title: healEcosystemDrift(asString(p.title)) || `Phase ${idx + 1}`,
           dependsOn: asStringArray(p.dependsOn),
-          goal: asString(p.goal) || "Deliver phase milestone",
+          goal:
+            healEcosystemDrift(asString(p.goal)) || "Deliver phase milestone",
           deliverables: nonEmptyList(
             asStringArray(p.deliverables),
             "Implemented and tested phase module",
           ),
-          acceptanceChecks: asStringArray(p.acceptanceChecks),
+          acceptanceChecks: asStringArray(p.acceptanceChecks).map(
+            healEcosystemDrift,
+          ),
           verificationGate:
-            asString(p.verificationGate) ||
+            healEcosystemDrift(asString(p.verificationGate)) ||
             "All phase tests and build checks pass",
         }))
       : seed.buildPlan.phases;

@@ -13,6 +13,8 @@ export interface ClarificationAnswer {
   question: string;
   selectedOptionLabel: string;
   customAnswer?: string;
+  rejectedOptions?: readonly string[];
+  isCustomOverride?: boolean;
 }
 
 function formatStackPresetsReference(): string {
@@ -38,11 +40,18 @@ function formatAnswers(answers: readonly ClarificationAnswer[]): string {
     return "No prior clarification answers yet.";
   }
   return answers
-    .map((a) => {
-      const choice = a.customAnswer?.trim()
-        ? `${a.selectedOptionLabel} (Custom: ${a.customAnswer.trim()})`
-        : a.selectedOptionLabel;
-      return `- [${a.topic}] ${a.question} => ${choice}`;
+    .map((a, idx) => {
+      const choice =
+        a.isCustomOverride && a.customAnswer?.trim()
+          ? `${a.customAnswer.trim()} [USER CUSTOM OVERRIDE]`
+          : a.customAnswer?.trim()
+            ? `${a.selectedOptionLabel} (Note: ${a.customAnswer.trim()})`
+            : a.selectedOptionLabel;
+      const rejectedLine =
+        a.rejectedOptions && a.rejectedOptions.length > 0
+          ? `\n   - EXPLICITLY REJECTED BY USER (DO NOT USE): ${a.rejectedOptions.join(" | ")}`
+          : "";
+      return `${idx + 1}. [${a.topic}] ${a.question}\n   - CHOSEN BY USER (MUST HONOR EVERYWHERE): ${choice}${rejectedLine}`;
     })
     .join("\n");
 }
@@ -95,9 +104,6 @@ ${formatStackPresetsReference()}`;
 Target Coding Agents: ${targets}
 Clarification Round: ${params.roundNumber} of 2
 
-Previous Clarification Answers:
-${formatAnswers(params.previousAnswers ?? [])}
-
 Optional Design Inspiration URLs / Style Notes:
 ${formatInspirationSources(params.inspirationSources)}
 
@@ -105,6 +111,9 @@ Project Specification:
 """
 ${params.specText}
 """
+
+LOCKED USER DECISIONS FROM PREVIOUS ROUND (HIGHEST AUTHORITY — OVERRIDES SPECIFICATION):
+${formatAnswers(params.previousAnswers ?? [])}
 
 Analyze the specification and produce the ClarificationRound JSON.`;
 
@@ -126,29 +135,39 @@ export function buildGenerateBlueprintPrompt(params: {
   const system = `You are a Principal Software Architect producing ONE canonical, internally consistent ProjectBlueprint JSON.
 Deterministic templates will render AGENTS.md, START-HERE.md, context/*, and .agents/skills/* directly from your JSON—so every field must agree with every other field.
 
-DYNAMIC DEPTH RULE (CRITICAL):
-- Scale the richness and length of your ProjectBlueprint dynamically to match the complexity of the user's specification!
-- NEVER truncate, flatten, or discard concrete requirements, domain rules, user roles, entities, workflows, or phases from a detailed PRD just to be brief.
-- Capture EVERY concrete business rule in project.businessRules, separate stated facts from recommended defaults in project.assumptionsAndUnknowns, include concrete edgeCases and testable acceptanceChecks on EVERY workflow in project.coreWorkflows, and create as many richly detailed buildPlan.phases (with dependsOn, deliverables, and acceptanceChecks) as the project genuinely warrants.
-- Populate workflowConfig.sharedContentionPaths (exact files/modules in THIS project where parallel agents would conflict) and 4–8 project-specific workflowConfig.domainRiskChecks (exact domain failure modes + verification checks for THIS app, e.g., tenant leakage, webhook replay, money rounding, offline conflict, long-text overflow) so the generated /graph, /architect, /verify, and /review skills are custom-built for this exact domain.
+AUTHORITY & USER DECISION FIDELITY LOCK (HIGHEST PRIORITY — CRITICAL):
+- LOCKED USER DECISIONS (provided after the Project Specification) ALWAYS outrank and override BOTH the Project Specification AND your own defaults!
+- For every user decision:
+  1. Propagate CHOSEN BY USER consistently across EVERY section (project.overview, project.coreWorkflows, project.assumptionsAndUnknowns, stack.*, architecture.*, buildPlan.phases, and workflowConfig.domainRiskChecks).
+  2. NEVER use, reintroduce, or default to any option listed under EXPLICITLY REJECTED BY USER (for example, if the user chose "Database cron / scheduler" and rejected "Vercel cron", NEVER write "Vercel cron" as the trigger, assumption, or phase deliverable!).
+  3. If the user supplied a USER CUSTOM OVERRIDE (for example, replacing n8n with native backend functions, or swapping a database/auth tool), replace the original spec's tool completely everywhere in the blueprint.
 
-Strict consistency rules:
+DYNAMIC DEPTH & COMPLETENESS RULE (CRITICAL):
+- Scale the richness and length of your ProjectBlueprint dynamically to match the complexity of the user's specification!
+- NEVER truncate, flatten, or discard concrete requirements, domain rules, user roles, entities, workflows, bonus deliverables, or phases from a detailed PRD just to be brief.
+- ROLE COMPLETENESS: Every distinct user role in the specification (e.g., both regular "User" AND "Admin", including admin-only powers like viewing all records, deleting listings, or assigning badges) MUST appear as its own entry in project.targetUsers, be enforced in architecture.workspaceAndAuthModel, AND have its UI/backend deliverables explicitly included in buildPlan.phases.
+- BONUS & DELIVERABLE COMPLETENESS: Include any explicitly stated "(Bonus)" or stretch items from the specification (such as activity logs on records, README production hardening notes, Docker compose files, or exported workflow JSONs) in project.inScope, architecture.dataModelEntities, and buildPlan.phases unless explicitly rejected by the user.
+- Capture EVERY concrete business rule in project.businessRules, separate stated facts from recommended defaults in project.assumptionsAndUnknowns, include concrete edgeCases and testable acceptanceChecks on EVERY workflow in project.coreWorkflows, and create as many richly detailed buildPlan.phases (with dependsOn, deliverables, and acceptanceChecks) as the project genuinely warrants.
+- Populate workflowConfig.sharedContentionPaths (exact files/modules in THIS project where parallel agents would conflict) and 4–8 project-specific workflowConfig.domainRiskChecks (exact domain failure modes + verification checks for THIS app, e.g., tenant leakage, webhook replay, HMAC verification, idempotency, concurrency races) so the generated /graph, /architect, /verify, and /review skills are custom-built for this exact domain.
+
+Strict consistency & ecosystem accuracy rules:
 1. schemaVersion MUST be "1.0".
 2. project.slug MUST be lowercase kebab-case matching /^[a-z0-9]+(?:-[a-z0-9]+)*$/.
 3. builderProfile MUST be "${params.builderProfile}".
 4. agentTargets MUST be exactly ${JSON.stringify(params.agentTargets)}.
-5. Stack & Surface consistency:
+5. Stack, Surface & Ecosystem Truth:
    - Set stack.surface accurately to one of "web", "mobile", "desktop", "cli", or "api" matching the target platform.
    - If the user chose InsForge, NEVER mention Supabase anywhere. If they chose Supabase, NEVER mention InsForge anywhere. Match packages, verificationCommands, gitignoreExtras, and codeStandards to the chosen language/framework.
+   - Use accurate ecosystem tools: e.g., Convex uses Vitest + \`convex-test\` (never Jest) and native \`convex/crons.ts\` scheduled jobs; n8n workflows run scheduling and SMTP/HTTP nodes natively inside \`n8n/*.json\` (do not add \`nodemailer\` to Next.js unless Next.js itself sends email directly).
 6. Architecture & Verifiability depth:
    - Populate architecture.architecturalStyle, architecture.folderStructure tailored to the framework, and architecture.workspaceAndAuthModel explicitly addressing role/tenant/workspace scope.
-   - Populate externalIntegrations with explicit project-owned adapterBoundary paths whenever billing, email, SMS, storage, or AI providers are involved.
-   - Include CLI-verifiable deep-module seams and load-bearing WHY/invariant comment expectations in codeStandards.rules.
+   - Populate externalIntegrations with explicit project-owned adapterBoundary paths whenever billing, email, SMS, storage, automation engines, or AI providers are involved.
+   - Include CLI-verifiable deep-module seams and load-bearing WHY/invariant comment expectations in codeStandards.
 7. UI & Reference Craft consistency:
    - If the project has a user interface (web app, mobile app, desktop UI), set stack.hasUi = true and populate the full ui object.
    - Whenever the user supplies design inspiration URLs or style notes (either in the spec or in the Inspiration Sources section), preserve them verbatim in ui.inspirationSources so the generated /design-system skill can extract tokens, dual-theme contrast, custom controls, motion, and mobile ergonomics from them.
    - If the project is a headless API, CLI, or worker with no UI, set stack.hasUi = false and OMIT the ui field completely.
-8. Build Plan Phase 1 MUST include scaffolding the initial application code and running the initial zero-credit Graphify AST index once source files exist.
+8. Build Plan Phase 1 MUST include scaffolding the initial application code and running the initial zero-credit Graphify AST index (\`graphify update .\`) once source files exist so \`graphify-out/graph.json\` is created (the canonical index path is ALWAYS \`graphify-out/graph.json\`, NEVER \`.graphify/ast-index.json\`).
 9. workflowConfig MUST set:
    - graphifyMode: "ast-zero-credit"
    - requireAntiFalsificationAudit: true
@@ -161,9 +180,6 @@ Strict consistency rules:
   const prompt = `Builder Profile: ${profile.label}
 Target Coding Agents: ${targets}
 
-Clarification Decisions:
-${formatAnswers(params.clarificationAnswers)}
-
 Optional Design Inspiration URLs / Style Notes:
 ${formatInspirationSources(params.inspirationSources)}
 
@@ -172,7 +188,10 @@ Project Specification:
 ${params.specText}
 """
 
-Synthesize the complete, dynamically scaled, internally consistent ProjectBlueprint JSON.`;
+LOCKED USER DECISIONS (HIGHEST AUTHORITY — MUST OVERRIDE ANY CONFLICTING SPEC TEXT OR DEFAULTS):
+${formatAnswers(params.clarificationAnswers)}
+
+Synthesize the complete, dynamically scaled, internally consistent ProjectBlueprint JSON honoring 100% of LOCKED USER DECISIONS.`;
 
   return { system, prompt };
 }

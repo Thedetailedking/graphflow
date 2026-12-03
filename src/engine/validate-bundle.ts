@@ -569,11 +569,23 @@ export function validateGeneratedBundle(
     );
   }
 
-  // 6. Stack contradiction guard (Supabase vs. InsForge)
+  // 6. Stack & canonical Graphify path contradiction guard
   const corpus = stackTextCorpus(bundle);
   const usesSupabase = corpus.includes("supabase");
   const usesInsForge = corpus.includes("insforge");
   let stackClean = true;
+
+  for (const file of bundle.files) {
+    if (/\.graphify\//i.test(file.content)) {
+      stackClean = false;
+      issues.push({
+        code: "INVALID_GRAPHIFY_INDEX_PATH",
+        severity: "error",
+        filePath: file.path,
+        message: `${file.path} references non-existent '.graphify/' path; canonical Graphify output is 'graphify-out/graph.json'.`,
+      });
+    }
+  }
 
   if (usesInsForge && !usesSupabase) {
     for (const file of bundle.files) {

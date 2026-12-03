@@ -10,6 +10,7 @@ import {
   ChevronUp,
   Loader2,
   MessageSquarePlus,
+  Plus,
   Sparkles,
   Zap,
 } from "lucide-react";
@@ -23,10 +24,12 @@ import { CUSTOM_OPTION_ID, type ClarificationSelections } from "./types";
 interface StepClarifyProps {
   round: ClarificationRound;
   selections: ClarificationSelections;
+  globalOverrideNote?: string;
   isBusy: boolean;
   errorMessage: string | null;
   onSelectOption: (questionId: string, optionId: string) => void;
   onChangeCustomText: (questionId: string, text: string) => void;
+  onChangeGlobalOverrideNote?: (text: string) => void;
   onAcceptAllAndGenerate: () => void;
   onRunSecondRound: () => void;
   onGenerateWithChoices: () => void;
@@ -36,10 +39,12 @@ interface StepClarifyProps {
 export function StepClarify({
   round,
   selections,
+  globalOverrideNote = "",
   isBusy,
   errorMessage,
   onSelectOption,
   onChangeCustomText,
+  onChangeGlobalOverrideNote,
   onAcceptAllAndGenerate,
   onRunSecondRound,
   onGenerateWithChoices,
@@ -51,6 +56,7 @@ export function StepClarify({
   const [activeIndex, setActiveIndex] = useState(0);
   const [visitedIndices, setVisitedIndices] = useState<number[]>([0]);
   const [showDetected, setShowDetected] = useState(false);
+  const [showGlobalOverride, setShowGlobalOverride] = useState(false);
   const [customValidationErrorId, setCustomValidationErrorId] = useState<
     string | null
   >(null);
@@ -411,6 +417,52 @@ export function StepClarify({
               </Card>
             );
           })()}
+        </div>
+      )}
+
+      {isLastQuestion && onChangeGlobalOverrideNote && (
+        <div className="space-y-2">
+          {showGlobalOverride || globalOverrideNote.length > 0 ? (
+            <div className="space-y-1.5 rounded-xl border border-border bg-card p-3.5">
+              <div className="flex items-center justify-between">
+                <label
+                  htmlFor="global-override-note"
+                  className="text-xs font-semibold text-foreground"
+                >
+                  Final override or extra instruction (overrides spec defaults)
+                </label>
+                {globalOverrideNote.length === 0 && (
+                  <button
+                    type="button"
+                    onClick={() => setShowGlobalOverride(false)}
+                    className="cursor-pointer text-[11px] text-muted-foreground hover:text-foreground"
+                  >
+                    Hide
+                  </button>
+                )}
+              </div>
+              <textarea
+                id="global-override-note"
+                rows={2}
+                value={globalOverrideNote}
+                onChange={(e) => onChangeGlobalOverrideNote(e.target.value)}
+                placeholder="Optional: override anything auto-detected from your spec (e.g. 'Swap Convex for InsForge' or 'Build automations in our backend instead of n8n')…"
+                className="min-h-[60px] w-full resize-y rounded-lg border border-input bg-background px-3 py-2 text-base leading-relaxed text-foreground placeholder:text-muted-foreground/60 focus:border-primary focus:outline-none focus:ring-2 focus:ring-ring sm:text-xs"
+              />
+            </div>
+          ) : (
+            <button
+              type="button"
+              onClick={() => setShowGlobalOverride(true)}
+              className="inline-flex cursor-pointer items-center gap-1 text-xs font-medium text-muted-foreground transition-colors hover:text-foreground"
+            >
+              <Plus className="h-3.5 w-3.5 text-primary" />
+              <span>
+                Want to override anything auto-detected from your idea? Add a
+                note
+              </span>
+            </button>
+          )}
         </div>
       )}
 

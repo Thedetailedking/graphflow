@@ -22,6 +22,8 @@ const clarificationAnswerSchema = z.object({
   question: z.string().min(1),
   selectedOptionLabel: z.string().min(1),
   customAnswer: z.string().optional(),
+  rejectedOptions: z.array(z.string()).optional(),
+  isCustomOverride: z.boolean().optional(),
 });
 
 const analyzeRequestSchema = z.object({

@@ -4,6 +4,7 @@ import JSZip from "jszip";
 import { describe, expect, it } from "vitest";
 import {
   analyzeSpecification,
+  buildGenerateBlueprintPrompt,
   createByokModel,
   extractAndParseJson,
   generateProjectBlueprint,
@@ -561,5 +562,83 @@ Hope this helps!`;
         ),
       ),
     ).toBe(true);
+  });
+
+  it("enforces LOCKED USER DECISIONS with rejected options after the spec and heals Graphify/Convex drift", () => {
+    const built = buildGenerateBlueprintPrompt({
+      specText: "Build LendLoop with Next.js, Clerk, Convex, and n8n.",
+      builderProfile: "intermediate",
+      agentTargets: ["vscode", "t3-code"],
+      clarificationAnswers: [
+        {
+          questionId: "cron-strategy",
+          topic: "Scheduled Jobs",
+          question: "How should daily overdue reminders run?",
+          selectedOptionLabel: "Database cron / scheduler",
+          rejectedOptions: ["Vercel cron", "External cron service"],
+        },
+        {
+          questionId: "n8n-override",
+          topic: "Automation",
+          question: "How should n8n run?",
+          selectedOptionLabel: "Build automations in native backend functions",
+          customAnswer: "Build automations in native backend functions",
+          rejectedOptions: ["Docker self-hosted n8n", "n8n Cloud"],
+          isCustomOverride: true,
+        },
+      ],
+    });
+
+    const specPos = built.prompt.indexOf("Project Specification:");
+    const lockedPos = built.prompt.indexOf("LOCKED USER DECISIONS");
+    expect(lockedPos).toBeGreaterThan(specPos);
+    expect(built.prompt).toContain(
+      "CHOSEN BY USER (MUST HONOR EVERYWHERE): Database cron / scheduler",
+    );
+    expect(built.prompt).toContain(
+      "EXPLICITLY REJECTED BY USER (DO NOT USE): Vercel cron | External cron service",
+    );
+    expect(built.prompt).toContain("[USER CUSTOM OVERRIDE]");
+
+    const drifted = normalizeBlueprint({
+      project: {
+        name: "LendLoop",
+        tagline: "Borrow what you need.",
+        overview: "Neighborhood tool board",
+      },
+      stack: {
+        presetId: "custom",
+        framework: "Next.js (App Router)",
+        database: "Convex",
+        auth: "Clerk",
+      },
+      buildPlan: {
+        phases: [
+          {
+            id: "phase-1",
+            title: "Bootstrap",
+            goal: "Scaffold app",
+            deliverables: ["Next.js app"],
+            acceptanceChecks: [
+              "Graphify index file exists in .graphify/ast-index.json",
+            ],
+            verificationGate: "pnpm typecheck && pnpm build",
+          },
+        ],
+      },
+      codeStandards: {
+        testingRules: ["Unit tests using Jest with convex/testing"],
+      },
+    });
+
+    expect(drifted.buildPlan.phases[0]?.acceptanceChecks[0]).toContain(
+      "graphify-out/graph.json",
+    );
+    expect(drifted.buildPlan.phases[0]?.acceptanceChecks[0]).not.toContain(
+      ".graphify/",
+    );
+    expect(drifted.codeStandards.testingRules[0]).toContain(
+      "Vitest with convex-test",
+    );
   });
 });

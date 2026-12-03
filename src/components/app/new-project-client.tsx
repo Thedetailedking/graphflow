@@ -54,6 +54,8 @@ interface ClarificationAnswer {
   question: string;
   selectedOptionLabel: string;
   customAnswer?: string;
+  rejectedOptions?: string[];
+  isCustomOverride?: boolean;
 }
 
 type FlowStep = "setup" | "idea" | "clarify";
@@ -151,6 +153,7 @@ export function NewProjectClient({
     [],
   );
   const [selections, setSelections] = useState<ClarificationSelections>({});
+  const [globalOverrideNote, setGlobalOverrideNote] = useState("");
 
   // Busy & progress states
   const [isBusy, setIsBusy] = useState(false);
@@ -372,8 +375,9 @@ export function NewProjectClient({
   function buildClarificationAnswers(
     round: ClarificationRound,
     useRecommendationsOnly = false,
+    includeGlobalNote = false,
   ): ClarificationAnswer[] {
-    return round.questions.map((q) => {
+    const mapped: ClarificationAnswer[] = round.questions.map((q) => {
       const recommended = q.options.find((o) => o.recommended) ?? q.options[0]!;
       const selection = selections[q.id];
       const custom = useRecommendationsOnly
@@ -387,20 +391,41 @@ export function NewProjectClient({
           question: q.question,
           selectedOptionLabel: custom || "Custom preference",
           ...(custom ? { customAnswer: custom } : {}),
+          rejectedOptions: q.options.map((o) => o.label),
+          isCustomOverride: true,
         };
       }
 
       const chosen = useRecommendationsOnly
         ? recommended
         : (q.options.find((o) => o.id === selection?.optionId) ?? recommended);
+      const rejected = q.options
+        .filter((o) => o.id !== chosen.id)
+        .map((o) => o.label);
 
       return {
         questionId: q.id,
         topic: q.topic,
         question: q.question,
         selectedOptionLabel: chosen.label,
+        ...(rejected.length > 0 ? { rejectedOptions: rejected } : {}),
       };
     });
+
+    const trimmedNote = globalOverrideNote.trim();
+    if (includeGlobalNote && trimmedNote.length > 0) {
+      mapped.push({
+        questionId: "global-user-override",
+        topic: "Additional User Override",
+        question:
+          "Explicit user override / instruction that must outrank any conflicting spec detail",
+        selectedOptionLabel: trimmedNote,
+        customAnswer: trimmedNote,
+        isCustomOverride: true,
+      });
+    }
+
+    return mapped;
   }
 
   useEffect(() => {
@@ -517,6 +542,7 @@ export function NewProjectClient({
 
       if (roundNumber === 1) {
         setRoundOneAnswers([]);
+        setGlobalOverrideNote("");
       } else if (previousAnswers) {
         setRoundOneAnswers(previousAnswers);
       }
@@ -1525,6 +1551,7 @@ export function NewProjectClient({
         <StepClarify
           round={clarificationRound}
           selections={selections}
+          globalOverrideNote={globalOverrideNote}
           isBusy={isBusy}
           errorMessage={errorMessage}
           onSelectOption={(questionId, optionId) =>
@@ -1545,22 +1572,23 @@ export function NewProjectClient({
               },
             }))
           }
+          onChangeGlobalOverrideNote={setGlobalOverrideNote}
           onAcceptAllAndGenerate={() =>
             void runGenerate([
               ...(clarificationRound.roundNumber === 2 ? roundOneAnswers : []),
-              ...buildClarificationAnswers(clarificationRound, true),
+              ...buildClarificationAnswers(clarificationRound, true, true),
             ])
           }
           onRunSecondRound={() =>
             void runAnalyze(
               2,
-              buildClarificationAnswers(clarificationRound, false),
+              buildClarificationAnswers(clarificationRound, false, false),
             )
           }
           onGenerateWithChoices={() =>
             void runGenerate([
               ...(clarificationRound.roundNumber === 2 ? roundOneAnswers : []),
-              ...buildClarificationAnswers(clarificationRound, false),
+              ...buildClarificationAnswers(clarificationRound, false, true),
             ])
           }
           onBack={() => {
