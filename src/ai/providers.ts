@@ -33,47 +33,47 @@ export const AI_PROVIDERS: Record<AiProviderId, AiProviderConfig> = {
     keyPrefixHint: "gsk_...",
     docsUrl: "https://console.groq.com/keys",
     summary:
-      "Free API key in 20 seconds (no credit card). Ultra-fast 1-2s responses with high-TPM automatic failover.",
+      "Free API key in 20 seconds (no credit card). Best for short-to-medium specs; very long PRDs may hit Groq's free token limit.",
   },
   openrouter: {
     id: "openrouter",
     name: "OpenRouter",
-    featuredForBeginners: true,
-    defaultModel: "openrouter/free",
+    featuredForBeginners: false,
+    defaultModel: "openai/gpt-4.1-mini",
     keyPrefixHint: "sk-or-v1-...",
     docsUrl: "https://openrouter.ai/keys",
     summary:
-      "Free API key (no credit card) with automatic failover across free ':free' models. Tip: enable 'Free model publication' at openrouter.ai/settings/privacy.",
+      "One paid balance for GPT-4.1, Claude Sonnet, and Gemini Flash (~$0.003–$0.03 per blueprint). Handles long PRDs reliably.",
   },
   google: {
     id: "google",
     name: "Google Gemini",
-    featuredForBeginners: true,
+    featuredForBeginners: false,
     defaultModel: "gemini-2.5-flash",
     keyPrefixHint: "AIza...",
     docsUrl: "https://aistudio.google.com/apikey",
     summary:
-      "Free API key via Google AI Studio (no credit card). Best for very long PRDs (1M token window) with automatic model failover.",
+      "Google AI Studio key with a 1M-token context window—great for very long PRDs.",
   },
   openai: {
     id: "openai",
-    name: "OpenAI",
+    name: "ChatGPT (OpenAI)",
     featuredForBeginners: false,
     defaultModel: "gpt-4.1-mini",
     keyPrefixHint: "sk-...",
     docsUrl: "https://platform.openai.com/api-keys",
     summary:
-      "Automatically selects the best available GPT model for your OpenAI key.",
+      "Paid OpenAI API key. Sharp discovery questions and reliable large-PRD blueprints via GPT-4.1.",
   },
   anthropic: {
     id: "anthropic",
-    name: "Anthropic Claude",
+    name: "Claude (Anthropic)",
     featuredForBeginners: false,
     defaultModel: "claude-sonnet-4-5",
     keyPrefixHint: "sk-ant-...",
     docsUrl: "https://console.anthropic.com/settings/keys",
     summary:
-      "Automatically selects the best available Claude model for your Anthropic key.",
+      "Paid Anthropic API key. Top-tier architectural depth and nuanced discovery questions via Claude Sonnet.",
   },
 };
 
@@ -88,10 +88,10 @@ export const FALLBACK_MODELS_BY_PROVIDER: Record<
     "llama-3.1-8b-instant",
   ],
   openrouter: [
-    "openrouter/free",
-    "meta-llama/llama-3.3-70b-instruct:free",
-    "qwen/qwen3-235b-a22b:free",
-    "google/gemma-3-27b-it:free",
+    "openai/gpt-4.1-mini",
+    "google/gemini-2.5-flash",
+    "anthropic/claude-sonnet-4",
+    "openai/gpt-4o-mini",
   ],
   google: [
     "gemini-2.5-flash",
@@ -252,34 +252,25 @@ export function rankDiscoveredModels(
 
   if (provider === "openrouter") {
     const excluded =
-      /embed|image|audio|tts|whisper|guard|moderation|vl-|vision-only|deepresearch/i;
+      /embed|image|audio|tts|whisper|guard|moderation|vl-|vision-only|deepresearch|:free$|openrouter\/free|openrouter\/auto/i;
     const eligible = unique.filter(
       (id) =>
-        (id === "openrouter/free" || id.endsWith(":free")) &&
+        /^(openai|anthropic|google)\//i.test(id) &&
         !excluded.test(id),
     );
     return eligible.sort((a, b) => {
       const score = (m: string) => {
         const lower = m.toLowerCase();
-        // Demote slow reasoning/thinking models & random openrouter/free roulette so
-        // fast, deterministic instruct models respond well inside serverless timeouts.
-        if (lower === "openrouter/free") return 420;
-        if (
-          /r1|thinking|reasoner|qwq|nemotron|flint|235b|671b|405b/i.test(lower)
-        ) {
-          return 180;
-        }
-        let s = parseVersionScore(lower) * 10;
-        if (lower.includes("llama-3.3-70b")) s += 450;
-        else if (lower.includes("llama-4-scout") || lower.includes("llama-4-maverick")) s += 430;
-        else if (lower.includes("qwen-2.5-72b") || lower.includes("qwen3-32b") || lower.includes("qwen3-next")) s += 400;
-        else if (lower.includes("mistral-small") || lower.includes("mistral")) s += 380;
-        else if (lower.includes("deepseek-chat") || lower.includes("deepseek-v3")) s += 360;
-        else if (lower.includes("gemma-3-27b")) s += 320;
-        else if (lower.includes("llama")) s += 300;
-        else if (lower.includes("qwen")) s += 260;
-        if (lower.includes("instruct")) s += 25;
-        return s;
+        if (lower === "openai/gpt-4.1-mini") return 1000;
+        if (lower === "anthropic/claude-sonnet-4.5" || lower === "anthropic/claude-sonnet-4") return 960;
+        if (lower === "google/gemini-2.5-flash") return 930;
+        if (lower === "openai/gpt-4.1") return 900;
+        if (lower === "openai/gpt-4o-mini") return 860;
+        if (lower.includes("claude-3.7-sonnet") || lower.includes("claude-3.5-sonnet")) return 830;
+        if (lower.includes("gemini-2.5-flash-lite")) return 800;
+        if (lower.includes("gpt-4o")) return 760;
+        if (/o1|o3|thinking|pro|opus|preview|beta|extended/i.test(lower)) return 200;
+        return parseVersionScore(lower) * 10;
       };
       return score(b) - score(a);
     });
@@ -390,13 +381,15 @@ export async function discoverProviderModels(
         signal: controller.signal,
         cache: "no-store",
       });
-      if (!res.ok) return ["openrouter/free"];
+      if (!res.ok) return [...FALLBACK_MODELS_BY_PROVIDER.openrouter];
       const data = (await res.json()) as { data?: { id?: string }[] };
       const ranked = rankDiscoveredModels(
         "openrouter",
-        ["openrouter/free", ...(data.data ?? []).map((m) => m.id ?? "")],
+        (data.data ?? []).map((m) => m.id ?? ""),
       );
-      return ranked.length > 0 ? ranked : ["openrouter/free"];
+      return ranked.length > 0
+        ? ranked
+        : [...FALLBACK_MODELS_BY_PROVIDER.openrouter];
     }
 
     if (provider === "google") {

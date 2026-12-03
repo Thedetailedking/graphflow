@@ -949,17 +949,17 @@ export function NewProjectClient({
                 </div>
 
                 {/* Clean 2-tier mobile-first provider selector */}
-                <div className="space-y-2">
+                <div className="space-y-2.5">
                   <div className="space-y-1.5">
                     <div className="flex items-center justify-between">
                       <span className="text-[11px] font-medium text-muted-foreground">
-                        Free keys (no credit card)
+                        Free starter (short–medium specs)
                       </span>
                       <span className="font-mono text-[10px] text-primary">
-                        Recommended
+                        No credit card
                       </span>
                     </div>
-                    <div className="grid grid-cols-3 gap-1.5 rounded-xl border border-border bg-background/70 p-1">
+                    <div className="grid grid-cols-1 gap-1.5 rounded-xl border border-border bg-background/70 p-1">
                       {AI_PROVIDER_LIST.filter(
                         (item) => item.featuredForBeginners,
                       ).map((item) => {
@@ -967,12 +967,6 @@ export function NewProjectClient({
                         const hasSaved = savedKeys.some(
                           (k) => k.provider === item.id,
                         );
-                        const shortName =
-                          item.id === "groq"
-                            ? "Groq"
-                            : item.id === "openrouter"
-                              ? "OpenRouter"
-                              : "Gemini";
 
                         return (
                           <button
@@ -980,30 +974,40 @@ export function NewProjectClient({
                             type="button"
                             onClick={() => handleSelectProvider(item.id)}
                             className={cn(
-                              "flex min-h-9 cursor-pointer items-center justify-center gap-1.5 rounded-lg px-2 py-1.5 text-xs font-medium transition-colors",
+                              "flex min-h-9 cursor-pointer items-center justify-between gap-2 rounded-lg px-3 py-1.5 text-xs font-medium transition-colors",
                               isSelected
                                 ? "bg-card font-semibold text-foreground shadow-2xs ring-1 ring-primary/40"
                                 : "text-muted-foreground hover:text-foreground",
                             )}
                           >
-                            <span className="truncate">{shortName}</span>
-                            {hasSaved && (
-                              <span
-                                className="h-1.5 w-1.5 shrink-0 rounded-full bg-primary"
-                                title="Saved key available"
-                              />
-                            )}
+                            <span className="flex items-center gap-1.5">
+                              <span>Groq (Free)</span>
+                              {hasSaved && (
+                                <span
+                                  className="h-1.5 w-1.5 shrink-0 rounded-full bg-primary"
+                                  title="Saved key available"
+                                />
+                              )}
+                            </span>
+                            <span className="text-[11px] font-normal text-muted-foreground">
+                              Best for short specs
+                            </span>
                           </button>
                         );
                       })}
                     </div>
                   </div>
 
-                  <div className="flex items-center gap-2">
-                    <span className="shrink-0 text-[11px] text-muted-foreground">
-                      Paid keys:
-                    </span>
-                    <div className="grid flex-1 grid-cols-2 gap-1.5">
+                  <div className="space-y-1.5">
+                    <div className="flex items-center justify-between">
+                      <span className="text-[11px] font-medium text-muted-foreground">
+                        Paid &amp; full-power models
+                      </span>
+                      <span className="font-mono text-[10px] text-muted-foreground">
+                        Best for long PRDs &amp; quality
+                      </span>
+                    </div>
+                    <div className="grid grid-cols-2 gap-1.5 sm:grid-cols-4">
                       {AI_PROVIDER_LIST.filter(
                         (item) => !item.featuredForBeginners,
                       ).map((item) => {
@@ -1012,7 +1016,13 @@ export function NewProjectClient({
                           (k) => k.provider === item.id,
                         );
                         const shortName =
-                          item.id === "anthropic" ? "Claude" : "OpenAI";
+                          item.id === "openrouter"
+                            ? "OpenRouter"
+                            : item.id === "openai"
+                              ? "ChatGPT"
+                              : item.id === "anthropic"
+                                ? "Claude"
+                                : "Gemini";
 
                         return (
                           <button
@@ -1020,13 +1030,13 @@ export function NewProjectClient({
                             type="button"
                             onClick={() => handleSelectProvider(item.id)}
                             className={cn(
-                              "flex min-h-8 cursor-pointer items-center justify-center gap-1.5 rounded-lg border px-2.5 py-1 text-xs font-medium transition-colors",
+                              "flex min-h-9 cursor-pointer items-center justify-center gap-1.5 rounded-lg border px-2.5 py-1 text-xs font-medium transition-colors",
                               isSelected
                                 ? "border-primary/45 bg-accent font-semibold text-accent-foreground"
                                 : "border-border bg-background/60 text-muted-foreground hover:text-foreground",
                             )}
                           >
-                            <span>{shortName}</span>
+                            <span className="truncate">{shortName}</span>
                             {hasSaved && (
                               <span
                                 className="h-1.5 w-1.5 shrink-0 rounded-full bg-primary"
@@ -1452,6 +1462,26 @@ export function NewProjectClient({
                   placeholder="Describe your app idea, who uses it, and the main things users do…"
                   className="w-full resize-y rounded-xl border border-input bg-background p-3.5 text-base leading-relaxed text-foreground placeholder:text-muted-foreground/55 focus:border-primary focus:outline-none focus:ring-2 focus:ring-ring sm:text-sm"
                 />
+              )}
+
+              {provider === "groq" && specText.trim().length > 9000 && (
+                <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-amber-500/35 bg-amber-500/10 px-3.5 py-2.5 text-xs text-amber-200">
+                  <p className="leading-relaxed">
+                    <strong className="font-semibold">Long specification detected:</strong>{" "}
+                    Groq&apos;s free tier has strict per-request token limits and may reject very long PRDs. For best results, switch to{" "}
+                    <strong>OpenRouter, ChatGPT, Claude, or Gemini</strong>.
+                  </p>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setSetupStepIndex(2);
+                      setStep("setup");
+                    }}
+                    className="shrink-0 cursor-pointer rounded-lg border border-amber-400/40 bg-amber-500/15 px-2.5 py-1 font-semibold text-amber-100 transition-colors hover:bg-amber-500/25"
+                  >
+                    Switch provider
+                  </button>
+                </div>
               )}
 
               {/* Progressive Disclosure for Optional Design Inspiration */}
