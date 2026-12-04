@@ -180,11 +180,16 @@ export function buildGenerateBlueprintPrompt(params: {
   agentTargets: readonly AgentTargetId[];
   clarificationAnswers: readonly ClarificationAnswer[];
   inspirationSources?: readonly string[];
+  compactBudget?: boolean;
 }): { system: string; prompt: string } {
   const profile = BUILDER_PROFILES[params.builderProfile];
   const targets = params.agentTargets
     .map((id) => `${id} (${AGENT_TARGETS[id].name})`)
     .join(", ");
+
+  const compactDirective = params.compactBudget
+    ? `\n- COMPACT JSON BUDGET (CRITICAL FOR GROQ FREE TIER): Keep every string concise (1 short sentence, under ~18 words) and cap repetitive lists (4–6 coreWorkflows, 4–6 buildPlan.phases, 4–6 dataModelEntities, 4–5 domainRiskChecks, 3–4 items per sub-array) so the ENTIRE JSON object finishes cleanly well under 5,500 tokens without ever truncating \`buildPlan\`, \`codeStandards\`, or \`workflowConfig\`.`
+    : "";
 
   const system = `You are a Principal Software Architect producing ONE canonical, internally consistent ProjectBlueprint JSON.
 Deterministic templates will render AGENTS.md, START-HERE.md, context/*, and .agents/skills/* directly from your JSON—so every field must agree with every other field.
@@ -198,7 +203,7 @@ AUTHORITY & USER DECISION FIDELITY LOCK (HIGHEST PRIORITY — CRITICAL):
 
 DYNAMIC DEPTH & COMPLETE-OUTPUT BUDGET RULE (CRITICAL):
 - The user's full verbatim specification is archived deterministically into \`context/source-spec.md\` for selective on-demand lookup—so your JSON MUST focus on complete structural accuracy rather than copying long prose!
-- Keep every individual description, rule, step, and check crisp and information-dense (1 concise sentence per item) so that even for large multi-section PRDs you ALWAYS complete ALL top-level sections: project, stack (with real approved packages), architecture (with ALL core dataModelEntities & externalIntegrations), buildPlan (preserving ALL PRD phases), codeStandards, ui (when hasUi=true), and workflowConfig (4–6 project-specific domainRiskChecks & sharedContentionPaths).
+- Keep every individual description, rule, step, and check crisp and information-dense (1 concise sentence per item) so that even for large multi-section PRDs you ALWAYS complete ALL top-level sections: project, stack (with real approved packages), architecture (with ALL core dataModelEntities & externalIntegrations), buildPlan (preserving ALL PRD phases), codeStandards, ui (when hasUi=true), and workflowConfig (4–6 project-specific domainRiskChecks & sharedContentionPaths).${compactDirective}
 - STRUCTURAL FIDELITY RULES:
   * Preserve concrete domain invariants (pricing, limits, status enums, zero-gate rules, manual-vs-automated boundaries) concisely in project.businessRules—never claim automated API distribution for workflows the spec explicitly designates as manual/link-only.
   * When the user's specification already defines numbered phases or milestones, preserve that phase grouping in buildPlan.phases rather than reshuffling Phase 1 features into later phases.

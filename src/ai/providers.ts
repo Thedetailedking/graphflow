@@ -106,7 +106,7 @@ export const FALLBACK_MODELS_BY_PROVIDER: Record<
   groq: [
     "llama-3.3-70b-versatile",
     "meta-llama/llama-4-scout-17b-16e-instruct",
-    "qwen/qwen3-32b",
+    "meta-llama/llama-4-maverick-17b-128e-instruct",
     "llama-3.1-8b-instant",
   ],
   openai: ["gpt-4.1", "gpt-4o", "gpt-4.1-mini", "gpt-4o-mini"],
@@ -214,27 +214,25 @@ export function rankDiscoveredModels(
   const unique = Array.from(new Set(normalized));
 
   if (provider === "groq") {
+    // WHY: Exclude audio/safety/compound models AND thinking/reasoning models (qwen3, qwq, gpt-oss)
+    // which burn thousands of hidden <think> tokens and hit 6K–8K TPM limits before finishing JSON.
     const excluded =
-      /whisper|guard|tts|playai|orpheus|safeguard|prompt-guard|compound-beta|allam/i;
+      /whisper|guard|tts|playai|orpheus|safeguard|prompt-guard|compound-beta|allam|qwen3|qwq|gpt-oss/i;
     return unique
       .filter((id) => !excluded.test(id))
       .sort((a, b) => {
         const score = (m: string) => {
           const lower = m.toLowerCase();
-          // Prefer 70B flagship first (12K TPM, highest JSON reliability), then llama-4-scout (30K TPM auto-failover for huge PRDs)
+          // Prefer 70B flagship first (12K TPM, highest JSON reliability), then llama-4-scout (30K TPM auto-failover)
           if (lower === "llama-3.3-70b-versatile") return 1000;
           if (lower.includes("llama-4-scout")) return 960;
           if (lower.includes("llama-4-maverick")) return 920;
-          if (lower.includes("qwen3-32b") || lower.includes("qwen-qwq")) return 880;
           if (lower === "llama-3.1-8b-instant") return 840;
-          // Demote low-TPM (8K TPM) gpt-oss models below high-TPM Llama/Qwen models
-          if (lower.includes("gpt-oss")) return 300;
           let s = parseVersionScore(lower) * 10;
           if (lower.includes("70b")) s += 150;
           else if (lower.includes("32b") || lower.includes("27b")) s += 110;
           else if (lower.includes("instant") || lower.includes("versatile")) s += 80;
           if (lower.includes("llama")) s += 60;
-          else if (lower.includes("qwen") || lower.includes("deepseek")) s += 40;
           return s;
         };
         return score(b) - score(a);

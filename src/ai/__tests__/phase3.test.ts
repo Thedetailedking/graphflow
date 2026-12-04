@@ -500,9 +500,8 @@ describe("Phase 3 — Stateless BYOK AI Pipeline", () => {
     ]);
     expect(groqRanked[0]).toBe("llama-3.3-70b-versatile");
     expect(groqRanked[1]).toBe("meta-llama/llama-4-scout-17b-16e-instruct");
-    expect(groqRanked.indexOf("openai/gpt-oss-120b")).toBeGreaterThan(
-      groqRanked.indexOf("meta-llama/llama-4-scout-17b-16e-instruct"),
-    );
+    expect(groqRanked).not.toContain("qwen/qwen3-32b");
+    expect(groqRanked).not.toContain("openai/gpt-oss-120b");
     expect(groqRanked).not.toContain("whisper-large-v3");
     expect(groqRanked).not.toContain("llama-guard-3-8b");
 
@@ -554,6 +553,56 @@ describe("Phase 3 — Stateless BYOK AI Pipeline", () => {
     );
     expect(longSpec.exceedsGroqRecommended).toBe(true);
     expect(buildGroqCondensePrompt()).toContain("2,200");
+  });
+
+  it("automatically continues and stitches a truncated blueprint JSON response instead of failing", async () => {
+    const fullBlueprint = createBlueprintFromPreset({
+      projectName: "StitchFlow",
+      tagline: "Automated blueprint stitching",
+      overview: "Verifies length-truncated JSON continuation.",
+      presetId: "nextjs-supabase",
+      builderProfile: "intermediate",
+      agentTargets: ["t3-code"],
+    });
+    const fullJson = JSON.stringify(fullBlueprint);
+    const splitPoint = fullJson.indexOf('"buildPlan"');
+    const firstHalf = fullJson.slice(0, splitPoint);
+    const secondHalf = fullJson.slice(splitPoint);
+
+    let calls = 0;
+    const truncatedModel = new MockLanguageModelV1({
+      defaultObjectGenerationMode: "json",
+      doGenerate: async () => {
+        calls += 1;
+        if (calls === 1) {
+          return {
+            rawCall: { rawPrompt: null, rawSettings: {} },
+            finishReason: "length",
+            usage: { promptTokens: 100, completionTokens: 8192 },
+            text: firstHalf,
+          };
+        }
+        return {
+          rawCall: { rawPrompt: null, rawSettings: {} },
+          finishReason: "stop",
+          usage: { promptTokens: 200, completionTokens: 1200 },
+          text: secondHalf,
+        };
+      },
+    });
+
+    const result = await generateProjectBlueprint({
+      modelOverride: truncatedModel,
+      specText: "Build StitchFlow, a Next.js + Supabase workflow manager.",
+      builderProfile: "intermediate",
+      agentTargets: ["t3-code"],
+      clarificationAnswers: [],
+    });
+
+    expect(calls).toBe(2);
+    expect(result.blueprint.project.name).toBe("StitchFlow");
+    expect(result.blueprint.buildPlan.phases.length).toBeGreaterThan(0);
+    expect(result.validation.valid).toBe(true);
   });
 
   it("extracts and repairs messy LLM JSON across all providers (<think> blocks, fences, trailing commas, truncation) and heals partial blueprints", () => {

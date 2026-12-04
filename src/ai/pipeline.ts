@@ -1257,14 +1257,36 @@ function assertBlueprintNotTruncated(
   }
 }
 
+function resolveMaxOutputTokensForModel(
+  requestedMaxTokens: number,
+  modelId: string,
+): number {
+  const lower = modelId.toLowerCase();
+  // Legacy Claude 3.5 models cap max_tokens at 8,192
+  if (lower.includes("claude-3-5-")) {
+    return Math.min(requestedMaxTokens, 8192);
+  }
+  return requestedMaxTokens;
+}
+
+function stitchJsonContinuation(prefix: string, continuation: string): string {
+  const cleanedContinuation = continuation
+    .replace(/<think>[\s\S]*?<\/think>/gi, "")
+    .replace(/<reasoning>[\s\S]*?<\/reasoning>/gi, "")
+    .replace(/^```(?:json)?\s*/i, "")
+    .replace(/\s*```$/i, "");
+  return `${prefix}${cleanedContinuation}`;
+}
+
 /**
- * Executes a universal, provider-agnostic `generateText` call + resilient JSON
- * extraction/repair + completeness check + validation inside `runWithAutoModelFallback`.
+ * Executes a universal, provider-agnostic `generateText` call + automatic
+ * truncation continuation + resilient JSON extraction/repair + completeness
+ * check + validation inside `runWithAutoModelFallback`.
  *
  * WHY: Provider-specific `generateObject` / `response_format` / tool-calling modes fail
  * inconsistently across Groq (`tool_use_failed` / `json_validate_failed`) and custom gateways.
- * Plain `generateText` + explicit JSON contract + jsonrepair + completeness gate + self-healing
- * normalizers works identically across Groq, OpenAI, and Claude and fails over cleanly on bad/truncated output.
+ * Plain `generateText` + explicit JSON contract + length-continuation + jsonrepair + completeness gate
+ * works identically across Groq, OpenAI, and Claude and prevents mid-JSON truncation errors.
  */
 async function generateValidatedJson<T>(
   params: {
@@ -1285,23 +1307,76 @@ async function generateValidatedJson<T>(
 
   const runOnce = async (
     model: LanguageModelV1,
-    _modelId: string,
+    modelId: string,
     abortSignal?: AbortSignal,
   ): Promise<T> => {
-    void _modelId;
-    const { text, finishReason } = await generateText({
+    const effectiveMaxTokens = resolveMaxOutputTokensForModel(
+      params.maxTokens,
+      modelId,
+    );
+
+    const firstPass = await generateText({
       model,
       system: fullSystem,
       prompt: params.prompt,
       temperature: 0.2,
-      maxTokens: params.maxTokens,
+      maxTokens: effectiveMaxTokens,
       maxRetries: 0,
       abortSignal,
     });
 
-    const parsed = extractAndParseJson(text);
-    params.assertComplete?.(parsed, finishReason);
-    return normalizeAndValidate(parsed);
+    let combinedText = firstPass.text;
+    let finalFinishReason = firstPass.finishReason;
+
+    const tryParseAndAssert = (raw: string, finishReason?: string): T => {
+      const parsed = extractAndParseJson(raw);
+      params.assertComplete?.(parsed, finishReason);
+      return normalizeAndValidate(parsed);
+    };
+
+    try {
+      return tryParseAndAssert(combinedText, finalFinishReason);
+    } catch (firstError) {
+      // WHY: If a model stopped due to maxTokens (`finishReason === "length"`) or cut off
+      // mid-JSON before writing later sections (`buildPlan`, `codeStandards`, `workflowConfig`),
+      // perform ONE targeted continuation pass on the same model to finish the remaining JSON
+      // instead of throwing "incomplete JSON" or downgrading to a weaker fallback model.
+      const hasJsonStart = combinedText.includes("{");
+      const canContinue =
+        hasJsonStart &&
+        !abortSignal?.aborted &&
+        (finalFinishReason === "length" ||
+          (firstError instanceof Error &&
+            /truncated|incomplete json|could not be parsed/i.test(
+              firstError.message,
+            )));
+
+      if (!canContinue) {
+        throw firstError;
+      }
+
+      const continuationPass = await generateText({
+        model,
+        system: fullSystem,
+        messages: [
+          { role: "user", content: params.prompt },
+          { role: "assistant", content: combinedText },
+          {
+            role: "user",
+            content:
+              "Your previous JSON response was cut off before finishing. Continue outputting ONLY the remaining raw JSON characters starting immediately after the last character of your previous message until the root JSON object is closed with }. Do not repeat earlier keys and do not add markdown fences or commentary.",
+          },
+        ],
+        temperature: 0.1,
+        maxTokens: Math.min(4096, effectiveMaxTokens),
+        maxRetries: 0,
+        abortSignal,
+      });
+
+      combinedText = stitchJsonContinuation(combinedText, continuationPass.text);
+      finalFinishReason = continuationPass.finishReason;
+      return tryParseAndAssert(combinedText, finalFinishReason);
+    }
   };
 
   if (params.modelOverride) {
@@ -1393,15 +1468,16 @@ export async function generateProjectBlueprint(params: {
 }): Promise<GeneratedWorkflowResult> {
   const parsedInspiration = parseInspirationSources(params.inspirationSources);
 
+  const isGroq = params.credentials?.provider === "groq" && !params.credentials.baseUrl;
+
   const { system, prompt } = buildGenerateBlueprintPrompt({
     specText: params.specText,
     builderProfile: params.builderProfile,
     agentTargets: params.agentTargets,
     clarificationAnswers: params.clarificationAnswers,
     inspirationSources: parsedInspiration,
+    compactBudget: isGroq,
   });
-
-  const isGroq = params.credentials?.provider === "groq" && !params.credentials.baseUrl;
 
   const sourceContext = buildSourceContextFromInputs({
     specText: params.specText,
@@ -1415,7 +1491,7 @@ export async function generateProjectBlueprint(params: {
       system,
       prompt,
       jsonContract: BLUEPRINT_JSON_CONTRACT,
-      maxTokens: isGroq ? 6400 : 8192,
+      maxTokens: isGroq ? 8192 : 16384,
       firstAttemptTimeoutMs: resolveFirstAttemptTimeoutMs(
         params.credentials,
         "generate",
@@ -1468,7 +1544,7 @@ export async function tweakProjectBlueprint(params: {
       system,
       prompt,
       jsonContract: BLUEPRINT_JSON_CONTRACT,
-      maxTokens: isGroq ? 6400 : 8192,
+      maxTokens: isGroq ? 8192 : 16384,
       firstAttemptTimeoutMs: resolveFirstAttemptTimeoutMs(
         params.credentials,
         "generate",
