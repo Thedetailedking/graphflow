@@ -496,12 +496,13 @@ describe("Phase 3 — Stateless BYOK AI Pipeline", () => {
       "llama-3.1-8b-instant",
       "qwen/qwen3-32b",
       "llama-3.3-70b-versatile",
-      "meta-llama/llama-4-scout-17b-16e-instruct",
+      "moonshotai/kimi-k2-instruct",
     ]);
     expect(groqRanked[0]).toBe("llama-3.3-70b-versatile");
-    expect(groqRanked[1]).toBe("meta-llama/llama-4-scout-17b-16e-instruct");
+    expect(groqRanked[1]).toBe("moonshotai/kimi-k2-instruct");
+    expect(groqRanked[2]).toBe("llama-3.1-8b-instant");
+    expect(groqRanked).toContain("openai/gpt-oss-120b");
     expect(groqRanked).not.toContain("qwen/qwen3-32b");
-    expect(groqRanked).not.toContain("openai/gpt-oss-120b");
     expect(groqRanked).not.toContain("whisper-large-v3");
     expect(groqRanked).not.toContain("llama-guard-3-8b");
 

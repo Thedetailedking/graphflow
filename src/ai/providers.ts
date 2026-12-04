@@ -105,9 +105,9 @@ export const FALLBACK_MODELS_BY_PROVIDER: Record<
 > = {
   groq: [
     "llama-3.3-70b-versatile",
-    "meta-llama/llama-4-scout-17b-16e-instruct",
-    "meta-llama/llama-4-maverick-17b-128e-instruct",
     "llama-3.1-8b-instant",
+    "openai/gpt-oss-120b",
+    "openai/gpt-oss-20b",
   ],
   openai: ["gpt-4.1", "gpt-4o", "gpt-4.1-mini", "gpt-4o-mini"],
   anthropic: [
@@ -214,20 +214,24 @@ export function rankDiscoveredModels(
   const unique = Array.from(new Set(normalized));
 
   if (provider === "groq") {
-    // WHY: Exclude audio/safety/compound models AND thinking/reasoning models (qwen3, qwq, gpt-oss)
-    // which burn thousands of hidden <think> tokens and hit 6K–8K TPM limits before finishing JSON.
+    // WHY: Exclude audio/safety/compound models and Qwen thinking models (which burn
+    // hidden <think> tokens). Keep Groq's active production models ranked with
+    // llama-3.3-70b-versatile first, followed by Kimi/Llama-8b and gpt-oss as last-resort fallbacks.
     const excluded =
-      /whisper|guard|tts|playai|orpheus|safeguard|prompt-guard|compound-beta|allam|qwen3|qwq|gpt-oss/i;
+      /whisper|guard|tts|playai|orpheus|safeguard|prompt-guard|compound-beta|allam|qwen3|qwq/i;
     return unique
       .filter((id) => !excluded.test(id))
       .sort((a, b) => {
         const score = (m: string) => {
           const lower = m.toLowerCase();
-          // Prefer 70B flagship first (12K TPM, highest JSON reliability), then llama-4-scout (30K TPM auto-failover)
           if (lower === "llama-3.3-70b-versatile") return 1000;
           if (lower.includes("llama-4-scout")) return 960;
           if (lower.includes("llama-4-maverick")) return 920;
-          if (lower === "llama-3.1-8b-instant") return 840;
+          if (lower.includes("kimi-k2")) return 900;
+          if (lower === "llama-3.1-8b-instant") return 860;
+          if (lower.includes("gpt-oss-120b")) return 700;
+          if (lower.includes("gpt-oss-20b")) return 650;
+          if (lower.includes("gpt-oss")) return 600;
           let s = parseVersionScore(lower) * 10;
           if (lower.includes("70b")) s += 150;
           else if (lower.includes("32b") || lower.includes("27b")) s += 110;
@@ -492,6 +496,39 @@ export function isModelAvailabilityError(error: unknown): boolean {
   );
 }
 
+function isModelNotFoundError(error: unknown): boolean {
+  const { combinedLower, statusCode } = extractErrorContext(error);
+  return (
+    statusCode === 404 ||
+    combinedLower.includes("model_not_found") ||
+    combinedLower.includes("does not exist") ||
+    combinedLower.includes("do not have access") ||
+    (combinedLower.includes("model") && combinedLower.includes("not found"))
+  );
+}
+
+function extractTemporaryRateLimitDelayMs(error: unknown): number | null {
+  const { combinedLower, statusCode } = extractErrorContext(error);
+  const isRateLimit =
+    statusCode === 429 ||
+    combinedLower.includes("rate_limit_exceeded") ||
+    combinedLower.includes("rate limit reached") ||
+    combinedLower.includes("tokens per minute");
+  if (!isRateLimit) return null;
+
+  // Groq/OpenAI 429 bodies often include "Please try again in 4.2s" or "in 650ms"
+  const secMatch = combinedLower.match(/try again in\s+(\d+(?:\.\d+)?)\s*s\b/);
+  if (secMatch) {
+    const ms = Math.ceil(Number(secMatch[1]) * 1000) + 500;
+    return Math.max(2_000, Math.min(12_000, ms));
+  }
+  const msMatch = combinedLower.match(/try again in\s+(\d+)\s*ms\b/);
+  if (msMatch) {
+    return Math.max(1_500, Math.min(12_000, Number(msMatch[1]) + 500));
+  }
+  return 5_000;
+}
+
 export interface AutoModelFallbackOptions {
   firstAttemptTimeoutMs?: number;
   attemptTimeoutMs?: number;
@@ -502,8 +539,9 @@ export interface AutoModelFallbackOptions {
 
 /**
  * Executes an AI SDK call with automatic live model discovery, per-attempt
- * timeout protection within a strict total budget, and failover across active
- * models so a slow/overloaded model never leaks raw AbortErrors or triggers 504s.
+ * timeout protection within a strict total budget, transient rate-limit recovery,
+ * and failover across active models so a slow/overloaded/retired model never
+ * leaks raw errors or triggers 504s.
  */
 export async function runWithAutoModelFallback<T>(
   credentials: ByokCredentials,
@@ -550,23 +588,18 @@ export async function runWithAutoModelFallback<T>(
   ).slice(0, maxCandidates);
 
   let lastError: unknown;
+  let primaryMeaningfulError: unknown;
+  let primaryRateLimitDelayMs: number | null = null;
 
-  for (let i = 0; i < orderedCandidates.length; i += 1) {
+  const runCandidate = async (
+    candidateId: string,
+    desiredTimeoutMs: number,
+  ): Promise<T> => {
     const remainingBudgetMs = maxTotalBudgetMs - (Date.now() - startedAt);
-    // WHY: Never launch a paid retry when insufficient time remains to complete
-    // a full response—otherwise the retry aborts mid-generation and wastes credits.
-    if (i > 0 && remainingBudgetMs < minRemainingForRetryMs) {
-      break;
-    }
-
-    const candidateId = orderedCandidates[i]!;
     const model = createByokModel({
       ...parsed,
       model: candidateId,
     });
-
-    const desiredTimeoutMs =
-      i === 0 ? firstAttemptTimeoutMs : fallbackAttemptTimeoutMs;
     const thisTimeoutMs = Math.max(
       4_000,
       Math.min(desiredTimeoutMs, Math.max(4_000, remainingBudgetMs)),
@@ -582,24 +615,75 @@ export async function runWithAutoModelFallback<T>(
     try {
       return await executor(model, candidateId, controller.signal);
     } catch (error) {
-      const normalizedError = timedOut
+      throw timedOut
         ? new Error(
             `AI model "${candidateId}" timed out after ${Math.round(thisTimeoutMs / 1000)}s.`,
           )
         : error;
-      lastError = normalizedError;
-      if (
-        !isModelAvailabilityError(normalizedError) ||
-        i === orderedCandidates.length - 1
-      ) {
-        throw normalizedError;
-      }
     } finally {
       clearTimeout(timer);
     }
+  };
+
+  for (let i = 0; i < orderedCandidates.length; i += 1) {
+    const remainingBudgetMs = maxTotalBudgetMs - (Date.now() - startedAt);
+    // WHY: Never launch a paid retry when insufficient time remains to complete
+    // a full response—otherwise the retry aborts mid-generation and wastes credits.
+    if (i > 0 && remainingBudgetMs < minRemainingForRetryMs) {
+      break;
+    }
+
+    const candidateId = orderedCandidates[i]!;
+    const desiredTimeoutMs =
+      i === 0 ? firstAttemptTimeoutMs : fallbackAttemptTimeoutMs;
+
+    try {
+      return await runCandidate(candidateId, desiredTimeoutMs);
+    } catch (normalizedError) {
+      lastError = normalizedError;
+      if (!primaryMeaningfulError && !isModelNotFoundError(normalizedError)) {
+        primaryMeaningfulError = normalizedError;
+      }
+      if (i === 0) {
+        primaryRateLimitDelayMs =
+          extractTemporaryRateLimitDelayMs(normalizedError);
+      }
+
+      if (!isModelAvailabilityError(normalizedError)) {
+        throw normalizedError;
+      }
+    }
   }
 
-  throw lastError ?? new Error("No active model was available for this API key.");
+  // WHY: If the primary model hit a brief per-minute TPM rate limit (common on Groq
+  // free tier right after Clarification Rounds 1 & 2) and fallbacks failed or were
+  // unavailable, wait the short suggested cooldown and retry the primary model once.
+  const primaryId = orderedCandidates[0];
+  if (primaryId && primaryRateLimitDelayMs !== null) {
+    const remainingAfterWait =
+      maxTotalBudgetMs - (Date.now() - startedAt) - primaryRateLimitDelayMs;
+    if (remainingAfterWait >= minRemainingForRetryMs) {
+      await new Promise((resolve) =>
+        setTimeout(resolve, primaryRateLimitDelayMs),
+      );
+      try {
+        return await runCandidate(primaryId, firstAttemptTimeoutMs);
+      } catch (retryError) {
+        lastError = retryError;
+        if (!isModelNotFoundError(retryError)) {
+          primaryMeaningfulError = retryError;
+        }
+      }
+    }
+  }
+
+  // Prefer the real primary error (e.g. 429/413/timeout/JSON) over a trailing 404
+  // from a secondary fallback model that the user's key doesn't have access to.
+  throw (
+    primaryMeaningfulError ??
+    lastError ??
+    new Error("No active model was available for this API key.")
+  );
 }
 
 /**
@@ -710,8 +794,14 @@ export function sanitizeAiError(error: unknown, rawApiKey?: string): string {
     return "Could not reach the AI provider over the network. Please check your connection and try again.";
   }
 
-  if (lower.includes("model") && lower.includes("not found")) {
-    return "The selected model is not available for this API key. Try the default model for your provider.";
+  if (
+    (lower.includes("model") &&
+      (lower.includes("not found") ||
+        lower.includes("does not exist") ||
+        lower.includes("do not have access"))) ||
+    lower.includes("model_not_found")
+  ) {
+    return "The selected model is not enabled for this API key. Check your key's model permissions in your provider console, or clear any custom model override in Settings.";
   }
 
   return message.length > 260 ? `${message.slice(0, 260)}...` : message;
