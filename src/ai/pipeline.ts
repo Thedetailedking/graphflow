@@ -640,9 +640,99 @@ export function parseInspirationSources(
   return cleaned;
 }
 
+const ROUND1_BACKEND_VENDORS = [
+  "Supabase",
+  "InsForge",
+  "Convex",
+  "Firebase",
+  "Appwrite",
+  "PocketBase",
+  "Hasura",
+] as const;
+
+function neutralizeRound1VendorText(
+  text: string,
+  vendors: readonly string[],
+): string {
+  let out = text;
+  for (const vendor of vendors) {
+    const escaped = vendor.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    // Strip vendor prefix before generic auth/login styles ("Supabase email & password" -> "Email & password")
+    out = out.replace(
+      new RegExp(
+        `\\b${escaped}\\s+(email\\s*(?:&|and)\\s*password|magic\\s+link|password\\s+login|oauth|sso)\\b`,
+        "gi",
+      ),
+      (_m, rest: string) => rest.charAt(0).toUpperCase() + rest.slice(1),
+    );
+    // Replace vendor-coupled built-in subsystems ("Supabase Storage" -> "Built-in backend storage")
+    out = out.replace(
+      new RegExp(
+        `\\b${escaped}(?:'s)?\\s+(storage|auth|authentication|edge\\s+functions?|functions?|database|db|full[- ]text\\s+search|search|realtime|cron|scheduler)\\b`,
+        "gi",
+      ),
+      (_m, feature: string) => `Built-in backend ${feature.toLowerCase()}`,
+    );
+    // Catch any remaining standalone mention of the unchosen backend vendor
+    out = out.replace(
+      new RegExp(`\\b${escaped}\\b`, "gi"),
+      "your chosen backend",
+    );
+  }
+  return out.replace(/\s{2,}/g, " ").trim();
+}
+
+function neutralizeRound1BackendBleed<
+  T extends {
+    id: string;
+    topic: string;
+    question: string;
+    whyItMatters: string;
+    options: { id: string; label: string; description: string; recommended: boolean }[];
+    allowCustomInput: boolean;
+  },
+>(questions: T[]): T[] {
+  const backendQuestionIdx = questions.findIndex((q) => {
+    const header = `${q.topic} ${q.question}`.toLowerCase();
+    const isBackendTopic = /\b(backend|database|data\s+storage|platform|stack)\b/.test(
+      header,
+    );
+    if (!isBackendTopic) return false;
+    const optionText = q.options.map((o) => o.label).join(" ");
+    return ROUND1_BACKEND_VENDORS.some((v) =>
+      new RegExp(`\\b${v}\\b`, "i").test(optionText),
+    );
+  });
+
+  if (backendQuestionIdx === -1) return questions;
+
+  const backendOptionText = questions[backendQuestionIdx]!.options
+    .map((o) => `${o.label} ${o.description}`)
+    .join(" ");
+  const unchosenVendors = ROUND1_BACKEND_VENDORS.filter((v) =>
+    new RegExp(`\\b${v}\\b`, "i").test(backendOptionText),
+  );
+  if (unchosenVendors.length === 0) return questions;
+
+  return questions.map((q, idx) => {
+    if (idx === backendQuestionIdx) return q;
+    return {
+      ...q,
+      question: neutralizeRound1VendorText(q.question, unchosenVendors),
+      whyItMatters: neutralizeRound1VendorText(q.whyItMatters, unchosenVendors),
+      options: q.options.map((opt) => ({
+        ...opt,
+        label: neutralizeRound1VendorText(opt.label, unchosenVendors),
+        description: neutralizeRound1VendorText(opt.description, unchosenVendors),
+      })),
+    };
+  });
+}
+
 /**
  * Heals minor LLM output quirks in ClarificationRound (such as marking 0 or >1
- * options as recommended, missing IDs, or non-string fields) before strict domain validation.
+ * options as recommended, missing IDs, non-string fields, or Round 1 backend
+ * vendor bleed across questions) before strict domain validation.
  */
 export function normalizeClarificationRound(
   rawInput: unknown,
@@ -695,13 +785,18 @@ export function normalizeClarificationRound(
     })
     .filter((q): q is NonNullable<typeof q> => q !== null);
 
+  const finalQuestions =
+    roundNumber === 1
+      ? neutralizeRound1BackendBleed(normalizedQuestions)
+      : normalizedQuestions;
+
   return clarificationRoundSchema.parse({
     roundNumber,
     summary:
       asString(raw.summary) ||
       "Here are a few quick choices to tailor your project setup.",
     detectedDecisions: asStringArray(raw.detectedDecisions),
-    questions: normalizedQuestions,
+    questions: finalQuestions,
   });
 }
 

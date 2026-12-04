@@ -460,6 +460,51 @@ describe("Phase 3 — Stateless BYOK AI Pipeline", () => {
     );
     expect(healedRound.questions[0]?.options.filter((o) => o.recommended)).toHaveLength(1);
 
+    // Round 1 cross-question neutrality guard: Q1 keeps concrete backends, Q2/Q3 neutralize leaked Q1 vendors
+    const neutralizedRound1 = normalizeClarificationRound(
+      {
+        summary: "Pick your stack",
+        questions: [
+          {
+            id: "backend",
+            topic: "Backend & Database",
+            question: "Which backend platform should power your app?",
+            whyItMatters: "Stores content and users.",
+            options: [
+              { id: "supa", label: "Supabase", description: "Postgres + auth", recommended: true },
+              { id: "ins", label: "InsForge", description: "AI-native backend", recommended: false },
+            ],
+          },
+          {
+            id: "storage",
+            topic: "Media & File Storage",
+            question: "Where should uploaded files live?",
+            whyItMatters: "Keeps CVs and images safe.",
+            options: [
+              { id: "s1", label: "Supabase Storage", description: "Built into Supabase", recommended: true },
+              { id: "s2", label: "Cloudflare R2", description: "Zero-egress object storage", recommended: false },
+            ],
+          },
+          {
+            id: "auth",
+            topic: "Admin Login",
+            question: "How should the admin sign in?",
+            whyItMatters: "Protects your dashboard.",
+            options: [
+              { id: "a1", label: "Supabase email and password", description: "Standard login", recommended: true },
+              { id: "a2", label: "Magic link", description: "Passwordless email sign-in", recommended: false },
+            ],
+          },
+        ],
+      },
+      1,
+    );
+    expect(neutralizedRound1.questions[0]?.options[0]?.label).toBe("Supabase");
+    expect(neutralizedRound1.questions[1]?.options[0]?.label).toBe("Built-in backend storage");
+    expect(neutralizedRound1.questions[1]?.options[1]?.label).toBe("Cloudflare R2");
+    expect(neutralizedRound1.questions[2]?.options[0]?.label).toBe("Email and password");
+    expect(JSON.stringify(neutralizedRound1.questions.slice(1))).not.toMatch(/supabase/i);
+
     const seed = createBlueprintFromPreset({
       projectName: "Loose App",
       tagline: "Quick tracker",
