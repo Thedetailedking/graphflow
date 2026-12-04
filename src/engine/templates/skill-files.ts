@@ -67,6 +67,9 @@ ${profile.agentCommunicationSummary}
 ${sourceSpecReadLine}${uiReadBlock}2. Inspect the active Git branch and existing code:
    - When \`graphify-out/graph.json\` exists, run \`graphify query\` to confirm what actually exists on this branch.
    - Separate **implemented behavior**, **settled context rules**, **assumptions**, and **open decisions**.
+3. **Ecosystem & Package Freshness Check (Before Scaffolding or Installing):**
+   - Whenever this phase/feature scaffolds project structure, installs new packages, or integrates an external SDK, verify the exact current official package names, install commands, and **${blueprint.stack.framework}** directory/config conventions against live registries or official docs *before* finalizing the blueprint.
+   - If any suggested package name, config filename, or folder convention in \`context/library-docs.md\`, \`context/architecture.md\`, or \`context/build-plan.md\` is outdated, use the current official standard in the blueprint and include an explicit task to update the owning \`context/\` file.
 
 ## 2. Mandate CLI-Verifiable Seams & Domain Risk Guards
 Design every feature so 95% of its behavior can be proven via fast local CLI checks (\`<2s\`, near-zero token cost):

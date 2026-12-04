@@ -145,6 +145,8 @@ ${blueprint.architecture.summary}
 **Preferred Module Layout:**
 ${folderLines}
 
+> **Starting Convention (Verify Before Scaffolding):** Treat suggested folder paths, entrypoints, and config filenames as starting guidance rather than rigid literals. Before scaffolding Phase 1 or wiring a new integration, verify the current official conventions of **${blueprint.stack.framework}** (router/layout structure, config files, and SDK setup). If the official ecosystem has moved to a newer standard, adopt the current official convention and update \`context/architecture.md\` in the same task.
+
 Business rules, state transitions, and authorization checks belong in domain/feature services—never primarily inside UI components or raw transport handlers.
 
 ## 3. Workspace, Identity & Authorization Model
@@ -341,7 +343,7 @@ Answers what external libraries and providers **${blueprint.project.name}** uses
 |---|---|---|
 ${packageRows}
 
-Do not replace core stack choices during feature work without an explicit user decision.
+> **Verify Before Installing (Self-Healing Rule):** Treat the package names above as **suggested starting packages**, not unverified literals. Before installing any package for the first time (Phase 1 scaffold or any new integration), check the live package registry or official documentation to confirm the exact current official package name, install command, and recommended setup. If a package was renamed, deprecated, or replaced by a newer official SDK, install the current official package and update this table in \`context/library-docs.md\` in the same task. Do not swap core vendor/stack choices (e.g., database, auth, or hosting provider) without an explicit user decision.
 
 ## 2. Provider Adapter Boundaries
 ${adapterNote}
@@ -359,8 +361,9 @@ ${companionRows}
 4. Surface new production dependencies in the \`/architect\` blueprint for approval before installing.
 
 ## 5. Version & Documentation Accuracy Policy
-- Do **not** copy outdated API signatures, config flags, or package versions from old tutorials or unverified model memory.
-- When an implementation depends on external SDK behavior, verify against the installed package types/docs or current official documentation first.
+- Do **not** copy outdated API signatures, config flags, legacy filenames, or package versions from old tutorials or unverified model memory.
+- When an implementation depends on external SDK behavior or framework conventions, verify against the installed package types/docs or current official documentation first.
+- Whenever you discover an outdated package name, config filename, or framework convention in \`context/library-docs.md\`, \`context/architecture.md\`, or \`context/build-plan.md\`, heal the owning \`context/\` file in the same wave so future agent turns stay current.
 `;
 }
 
