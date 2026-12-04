@@ -1296,6 +1296,7 @@ async function generateValidatedJson<T>(
     prompt: string;
     jsonContract: string;
     maxTokens: number;
+    temperature?: number;
     firstAttemptTimeoutMs: number;
     maxTotalBudgetMs?: number;
     minRemainingForRetryMs?: number;
@@ -1319,7 +1320,7 @@ async function generateValidatedJson<T>(
       model,
       system: fullSystem,
       prompt: params.prompt,
-      temperature: 0.2,
+      temperature: params.temperature ?? 0.2,
       maxTokens: effectiveMaxTokens,
       maxRetries: 0,
       abortSignal,
@@ -1446,6 +1447,7 @@ export async function analyzeSpecification(params: {
       prompt,
       jsonContract: CLARIFICATION_JSON_CONTRACT,
       maxTokens: isGroq ? 3200 : 4096,
+      temperature: 0.1,
       firstAttemptTimeoutMs: resolveFirstAttemptTimeoutMs(
         params.credentials,
         "analyze",

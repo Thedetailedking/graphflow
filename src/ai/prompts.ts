@@ -132,12 +132,13 @@ export function buildAnalyzeSpecPrompt(params: {
 
   const roundRules =
     params.roundNumber === 1
-      ? `- Ask 3–4 focused, high-impact questions in Round 1 (never more than 5). Put foundational stack choices (database/backend, hosting) FIRST, followed by core product choices.
-- STRICT VENDOR-NEUTRALITY RULE FOR ROUND 1 (CRITICAL): Whenever a Round 1 question asks the user to choose between backend/database/hosting vendors (e.g. Supabase vs InsForge), NO OTHER question in Round 1 may assume, mention, or hardcode one of those unchosen vendors in its question, whyItMatters, or option labels/descriptions!
-  * WRONG: Asking "Supabase vs InsForge" in Q1, then writing "Supabase Auth (email & password)" in Q3 or "Supabase Edge Function" in Q4.
-  * RIGHT: Keep auth, contact forms, storage, and background jobs vendor-neutral in Round 1 (e.g. "Email & password login" vs "Magic link (email only)", "Built-in backend API route / serverless function" vs "Third-party email webhook"), OR save vendor-specific implementation details for Round 2 once the user's backend is locked in.`
+      ? `- Ask 3–4 focused, high-impact questions in Round 1 (never more than 5). Put foundational stack choices (backend/database, hosting, email/payments if needed) FIRST, followed by core product choices.
+- CONCRETE REAL-WORLD CHOICES RULE (CRITICAL): Whenever a question asks about technology or services (backend/database, auth, storage, email, analytics, payments, hosting), EVERY option MUST name a concrete, widely recognizable real-world platform or tool that genuinely fits this project (e.g., Supabase, InsForge, Convex, Firebase, Resend, Vercel, Stripe, Paystack, Cloudflare R2, FastAPI, etc.) paired with a crisp plain-English trade-off.
+  * NEVER offer abstract computer-science or textbook categories as options (e.g., NEVER write "Relational SQL database vs. Document NoSQL database", "Static site + serverless functions vs. Full Node/Express server", or "Monolith vs. Microservices"). Always translate those into concrete, recognizable real-world choices a builder can immediately understand and click.
+- CROSS-QUESTION INDEPENDENCE RULE FOR ROUND 1: DO name concrete platforms inside the question that asks the user to pick that platform (e.g., Q1 asking "Supabase vs. InsForge vs. Convex"). Simply avoid assuming or hardcoding one of those unchosen platforms inside *other* Round 1 questions (e.g., keep Q3 login style or Q4 product workflow vendor-neutral like "Email & password login" vs. "Magic link", OR save vendor-specific follow-ups for Round 2 once the user's backend is locked in).`
       : `- You are in Round 2 of 2. Treat EVERY item in Previous Clarification Answers as a LOCKED decision.
 - Tailor 100% of follow-up questions, option labels, and descriptions strictly to the user's locked stack (for example, if they chose InsForge + Vercel, ONLY reference InsForge Auth / InsForge functions / Vercel — NEVER mention Supabase or any unchosen vendor anywhere!).
+- Keep every option concrete and recognizable (name real platforms/tools or clear product behaviors — never abstract textbook jargon like "Relational SQL vs. NoSQL").
 - Ask only 1–3 high-value follow-up questions that depend on their Round 1 choices (return an empty questions array if everything important is already clear).`;
 
   const system = `You are a Principal Software Architect designing a customized Graph Engineering AI development workflow.
