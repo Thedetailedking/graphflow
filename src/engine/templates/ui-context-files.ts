@@ -14,10 +14,16 @@ export function generateUiContextFiles(
 
   const { ui } = blueprint;
   const surface = resolveStackSurface(blueprint.stack);
-  const inspirationBlock =
-    ui.inspirationSources && ui.inspirationSources.length > 0
-      ? `\n## 5. Reference Inspiration & Style Sources\n${bullets(ui.inspirationSources)}\n\n> **Deep Craft Mandate:** When building or updating foundational UI, run \`/design-system\` against the inspiration sources above so **${blueprint.project.name}** captures all 8 craft layers (dual-theme contrast, custom non-native controls, persistent-shell skeletons, fluid motion curves, platform ergonomics, typography rhythm, complete states, and originality)—not just hex colors.\n`
-      : "";
+  const hasInspiration = Boolean(
+    ui.inspirationSources && ui.inspirationSources.length > 0,
+  );
+  const visualStatusBanner = hasInspiration
+    ? `> **Visual Identity Status:** \`Inspiration Provided (Pending /design-system)\` — Reference sources are listed in Section 5 below. Before building the first real UI screens, run \`/design-system\` to extract all 8 craft layers and update this status to \`Confirmed\`.`
+    : `> **Visual Identity Status:** \`Starter Defaults (Unconfirmed)\` — The colors and fonts below are clean starting defaults. Before building the first real UI screens, \`/architect\` will prompt you once to either run \`/design-system\` (with 1–3 inspiration links, screenshots, or brand colors) or confirm these starter defaults and switch this status to \`Confirmed\`.`;
+
+  const inspirationBlock = hasInspiration
+    ? `\n## 5. Reference Inspiration & Style Sources\n${bullets(ui.inspirationSources!)}\n\n> **Deep Craft Mandate:** When building or updating foundational UI, run \`/design-system\` against the inspiration sources above so **${blueprint.project.name}** captures all 8 craft layers (dual-theme contrast, custom non-native controls, persistent-shell skeletons, fluid motion curves, platform ergonomics, typography rhythm, complete states, and originality)—not just hex colors.\n`
+    : "";
 
   const mobileErgonomicsRule =
     surface === "desktop"
@@ -31,6 +37,8 @@ export function generateUiContextFiles(
   const uiTokensMd = `# ${blueprint.project.name} — UI Tokens
 
 Foundational visual primitives for **${blueprint.project.name}**. Reference this single token source across screens so colors, contrast ratios, radii, and type scales stay unified.
+
+${visualStatusBanner}
 
 \`\`\`text
 context/ui-tokens.md   → visual primitives & dual-theme contrast

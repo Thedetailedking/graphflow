@@ -69,7 +69,11 @@ ${sourceSpecReadLine}${uiReadBlock}2. Inspect the active Git branch and existing
    - Separate **implemented behavior**, **settled context rules**, **assumptions**, and **open decisions**.
 3. **Ecosystem & Package Freshness Check (Before Scaffolding or Installing):**
    - Whenever this phase/feature scaffolds project structure, installs new packages, or integrates an external SDK, verify the exact current official package names, install commands, and **${blueprint.stack.framework}** directory/config conventions against live registries or official docs *before* finalizing the blueprint.
-   - If any suggested package name, config filename, or folder convention in \`context/library-docs.md\`, \`context/architecture.md\`, or \`context/build-plan.md\` is outdated, use the current official standard in the blueprint and include an explicit task to update the owning \`context/\` file.
+   - If any suggested package name, config filename, or folder convention in \`context/library-docs.md\`, \`context/architecture.md\`, or \`context/build-plan.md\` is outdated, use the current official standard in the blueprint and include an explicit task to update the owning \`context/\` file.${
+     blueprint.stack.hasUi
+       ? `\n4. **One-Time Visual Identity Check (Before First UI Phase Only):**\n   - When drafting the first blueprint that builds visible UI pages/screens (skip during pure backend/scaffold setup), check the \`Visual Identity Status\` line at the top of \`context/ui-tokens.md\`.\n   - If it still says \`Starter Defaults (Unconfirmed)\` or \`Inspiration Provided\`, pause with **one short question** offering: **(A)** Run \`/design-system\` with 1–3 inspiration links, screenshots, or preferred brand colors first, or **(B)** Keep the starter defaults and proceed immediately.\n   - Once confirmed (either after \`/design-system\` or user approval of defaults), include updating \`Visual Identity Status\` in \`context/ui-tokens.md\` to \`Confirmed\` so later phases never ask again.`
+       : ""
+   }
 
 ## 2. Mandate CLI-Verifiable Seams & Domain Risk Guards
 Design every feature so 95% of its behavior can be proven via fast local CLI checks (\`<2s\`, near-zero token cost):
@@ -678,7 +682,7 @@ Analyze the provided URLs, screenshots, or brand tokens across **all 8 UI/UX Cra
 
 ## 2. Present Brief Synthesis & Codify Into Project Context
 1. Present the 5-Line Product Direction + extracted tokens, control primitives, skeleton strategy, and motion rules for user confirmation (or apply directly when invoked with explicit user instructions).
-2. Update \`context/ui-tokens.md\` and \`context/ui-rules.md\` so every future \`/architect\`, \`/graph\`, and \`/review\` run enforces all 8 layers automatically.
+2. Update \`context/ui-tokens.md\` (setting \`Visual Identity Status\` to \`Confirmed\`) and \`context/ui-rules.md\` so every future \`/architect\`, \`/graph\`, and \`/review\` run enforces all 8 layers automatically.
 3. Build or align the foundational shared primitives (e.g., \`Button\`, \`Card\`, \`CustomSelect\`, \`Skeleton\`, \`ThemeToggle\`) and register proven patterns in \`context/ui-registry.md\` via \`/imprint\` once reviewed and approved.
 
 ## Completion Criterion
