@@ -5,7 +5,7 @@ import { createServerClient } from "@insforge/sdk/ssr";
 import { cookies } from "next/headers";
 import { cache } from "react";
 import type { AgentTargetId, BuilderProfileId } from "@/domain";
-import type { AiProviderId } from "@/ai/providers";
+import { normalizeAiProviderId, type AiProviderId } from "@/ai/providers";
 
 export interface AuthenticatedUser {
   id: string;
@@ -110,7 +110,11 @@ export async function getUserProfileById(
     return null;
   }
 
-  return data as UserProfileRecord;
+  const record = data as UserProfileRecord;
+  return {
+    ...record,
+    preferred_provider: normalizeAiProviderId(record.preferred_provider),
+  };
 }
 
 export const getCurrentAuthSession = cache(
@@ -205,7 +209,11 @@ export async function syncUserProfileAndLead(params: {
       .maybeSingle();
 
     if (data) {
-      profile = data as UserProfileRecord;
+      const record = data as UserProfileRecord;
+      profile = {
+        ...record,
+        preferred_provider: normalizeAiProviderId(record.preferred_provider),
+      };
     }
   }
 

@@ -119,15 +119,15 @@ describe("Phase 3 — Encrypted API Key Vault & Saved Projects API", () => {
       },
     });
 
-    const rawSecret = "AIzaSySuperSecretKey998877";
+    const rawSecret = "gsk_SuperSecretGroqKey998877";
     const res = await keysPost(
       new Request("http://localhost/api/keys", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          provider: "google",
+          provider: "groq",
           apiKey: rawSecret,
-          preferredModel: "gemini-2.5-flash",
+          preferredModel: "llama-3.3-70b-versatile",
         }),
       }),
     );
@@ -139,9 +139,9 @@ describe("Phase 3 — Encrypted API Key Vault & Saved Projects API", () => {
     const serialized = JSON.stringify(json);
     expect(serialized).not.toContain(rawSecret);
     expect(serialized).not.toContain("encrypted_key");
-    expect(json.key.provider).toBe("google");
-    expect(json.key.keyHint).toBe("AIza••••8877");
-    expect(json.key.preferredModel).toBe("gemini-2.5-flash");
+    expect(json.key.provider).toBe("groq");
+    expect(json.key.keyHint).toBe("gsk_••••8877");
+    expect(json.key.preferredModel).toBe("llama-3.3-70b-versatile");
 
     // Verify ciphertext stored in DB is not plaintext
     expect(insertedPayload[0]?.encrypted_key).toBeTruthy();
@@ -228,7 +228,7 @@ describe("Phase 3 — Encrypted API Key Vault & Saved Projects API", () => {
     });
     await expect(
       resolveUserAiCredentials(USER_ID, {
-        provider: "google",
+        provider: "groq",
         useSavedKey: true,
       }),
     ).rejects.toBeInstanceOf(VaultKeyNotFoundError);

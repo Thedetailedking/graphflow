@@ -9,6 +9,7 @@ import {
   CheckCircle2,
   ChevronDown,
   ChevronUp,
+  Copy,
   ExternalLink,
   Eye,
   EyeOff,
@@ -26,6 +27,9 @@ import {
 import {
   AI_PROVIDER_LIST,
   AI_PROVIDERS,
+  GROQ_SPEC_BUDGET,
+  buildGroqCondensePrompt,
+  estimateSpecBudget,
   type AiProviderId,
 } from "@/ai/providers";
 import {
@@ -139,6 +143,7 @@ export function NewProjectClient({
 
   // Step 02 spec, optional design inspiration & uploaded document state
   const [specText, setSpecText] = useState("");
+  const [copiedCondensePrompt, setCopiedCondensePrompt] = useState(false);
   const [inspirationText, setInspirationText] = useState("");
   const [showInspiration, setShowInspiration] = useState(false);
   const [sourceFileName, setSourceFileName] = useState<string | null>(null);
@@ -167,6 +172,19 @@ export function NewProjectClient({
   const usingVaultKey = Boolean(savedKeyForProvider) && !useOneTimeKey;
   const hasReadyKey = usingVaultKey || sessionApiKey.trim().length >= 8;
   const providerMeta = AI_PROVIDERS[provider];
+  const isGroqFreeProvider =
+    provider === "groq" && baseUrlOverride.trim().length === 0;
+  const specBudget = estimateSpecBudget(specText);
+
+  async function handleCopyCondensePrompt() {
+    try {
+      await navigator.clipboard.writeText(buildGroqCondensePrompt());
+      setCopiedCondensePrompt(true);
+      setTimeout(() => setCopiedCondensePrompt(false), 2500);
+    } catch {
+      // Clipboard API unavailable
+    }
+  }
 
   const activeStepIndex =
     step === "setup" ? 0 : step === "idea" ? 1 : 2;
@@ -953,13 +971,13 @@ export function NewProjectClient({
                   <div className="space-y-1.5">
                     <div className="flex items-center justify-between">
                       <span className="text-[11px] font-medium text-muted-foreground">
-                        Free keys (no credit card)
+                        Free key (no credit card)
                       </span>
                       <span className="font-mono text-[10px] text-primary">
                         Free tier
                       </span>
                     </div>
-                    <div className="grid grid-cols-2 gap-1.5 rounded-xl border border-border bg-background/70 p-1">
+                    <div className="grid grid-cols-1 gap-1.5 rounded-xl border border-border bg-background/70 p-1">
                       {AI_PROVIDER_LIST.filter(
                         (item) => item.featuredForBeginners,
                       ).map((item) => {
@@ -967,8 +985,7 @@ export function NewProjectClient({
                         const hasSaved = savedKeys.some(
                           (k) => k.provider === item.id,
                         );
-                        const label =
-                          item.id === "groq" ? "Groq (Short specs)" : "Gemini (Long PRDs)";
+                        const label = `Groq (Free · best under ~${GROQ_SPEC_BUDGET.warningMaxWords.toLocaleString()} words)`;
 
                         return (
                           <button
@@ -998,13 +1015,13 @@ export function NewProjectClient({
                   <div className="space-y-1.5">
                     <div className="flex items-center justify-between">
                       <span className="text-[11px] font-medium text-muted-foreground">
-                        Paid keys (smarter questions &amp; long PRDs)
+                        Paid keys (smarter questions &amp; large PRDs)
                       </span>
                       <span className="font-mono text-[10px] text-muted-foreground">
-                        Recommended
+                        No word cap
                       </span>
                     </div>
-                    <div className="grid grid-cols-3 gap-1.5">
+                    <div className="grid grid-cols-2 gap-1.5">
                       {AI_PROVIDER_LIST.filter(
                         (item) => !item.featuredForBeginners,
                       ).map((item) => {
@@ -1013,11 +1030,9 @@ export function NewProjectClient({
                           (k) => k.provider === item.id,
                         );
                         const shortName =
-                          item.id === "openrouter"
-                            ? "OpenRouter"
-                            : item.id === "openai"
-                              ? "ChatGPT"
-                              : "Claude";
+                          item.id === "openai"
+                            ? "ChatGPT (OpenAI)"
+                            : "Claude (Anthropic)";
 
                         return (
                           <button
@@ -1183,40 +1198,16 @@ export function NewProjectClient({
 
                     {providerMeta.featuredForBeginners && showKeyGuide && (
                       <ol className="space-y-1.5 rounded-lg border border-border bg-background/70 p-3 text-xs text-muted-foreground">
-                        {provider === "groq" ? (
-                          <>
-                            <li>
-                              1. Sign in at Groq Console via the link above (Google or GitHub).
-                            </li>
-                            <li>
-                              2. Tap <strong className="text-foreground">Create API Key</strong> and copy the{" "}
-                              <code className="font-mono text-foreground">gsk_…</code> key.
-                            </li>
-                            <li>3. Paste it above—free tier runs in 1–2 seconds with no card.</li>
-                          </>
-                        ) : provider === "openrouter" ? (
-                          <>
-                            <li>
-                              1. Sign in at OpenRouter via the link above.
-                            </li>
-                            <li>
-                              2. Tap <strong className="text-foreground">Create Key</strong> and copy the{" "}
-                              <code className="font-mono text-foreground">sk-or-v1-…</code> key.
-                            </li>
-                            <li>3. Paste it above—automatically routes across free cloud models.</li>
-                          </>
-                        ) : (
-                          <>
-                            <li>
-                              1. Sign in to Google AI Studio via the link above.
-                            </li>
-                            <li>
-                              2. Tap <strong className="text-foreground">Create API key</strong> and copy the{" "}
-                              <code className="font-mono text-foreground">AIza…</code> key.
-                            </li>
-                            <li>3. Paste it into the box above.</li>
-                          </>
-                        )}
+                        <li>
+                          1. Sign in at Groq Console via the link above (Google or GitHub).
+                        </li>
+                        <li>
+                          2. Tap <strong className="text-foreground">Create API Key</strong> and copy the{" "}
+                          <code className="font-mono text-foreground">gsk_…</code> key.
+                        </li>
+                        <li>
+                          3. Paste it above—free tier runs in 1–2 seconds with no card (best for specs up to ~{GROQ_SPEC_BUDGET.warningMaxWords.toLocaleString()} words).
+                        </li>
                       </ol>
                     )}
                   </div>
@@ -1459,23 +1450,82 @@ export function NewProjectClient({
                 />
               )}
 
-              {provider === "groq" && specText.trim().length > 9000 && (
-                <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-amber-500/35 bg-amber-500/10 px-3.5 py-2.5 text-xs text-amber-200">
-                  <p className="leading-relaxed">
-                    <strong className="font-semibold">Long specification detected:</strong>{" "}
-                    Groq&apos;s free tier has strict per-request token limits and may reject very long PRDs. For best results, switch to{" "}
-                    <strong>OpenRouter, ChatGPT, Claude, or Gemini</strong>.
-                  </p>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setSetupStepIndex(2);
-                      setStep("setup");
-                    }}
-                    className="shrink-0 cursor-pointer rounded-lg border border-amber-400/40 bg-amber-500/15 px-2.5 py-1 font-semibold text-amber-100 transition-colors hover:bg-amber-500/25"
-                  >
-                    Switch provider
-                  </button>
+              {isGroqFreeProvider && (
+                <div className="space-y-2.5">
+                  <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-muted-foreground">
+                    <span>
+                      Groq free-tier guide: best under{" "}
+                      <strong className="font-medium text-foreground">
+                        {GROQ_SPEC_BUDGET.warningMaxWords.toLocaleString()} words
+                      </strong>{" "}
+                      (~{GROQ_SPEC_BUDGET.warningMaxTokens.toLocaleString()} tokens)
+                    </span>
+                    {specBudget.words > 0 && (
+                      <span
+                        className={cn(
+                          "font-mono",
+                          specBudget.exceedsGroqRecommended
+                            ? "font-semibold text-amber-400"
+                            : "text-muted-foreground",
+                        )}
+                      >
+                        {specBudget.words.toLocaleString()} words (~
+                        {specBudget.estimatedTokens.toLocaleString()} est. tokens)
+                      </span>
+                    )}
+                  </div>
+
+                  {specBudget.exceedsGroqRecommended && (
+                    <div className="space-y-2.5 rounded-xl border border-amber-500/35 bg-amber-500/10 px-3.5 py-3 text-xs text-amber-100">
+                      <p className="leading-relaxed">
+                        <strong className="font-semibold">
+                          Optional Groq size heads-up:
+                        </strong>{" "}
+                        Your spec is{" "}
+                        <strong>
+                          {specBudget.words.toLocaleString()} words (~
+                          {specBudget.estimatedTokens.toLocaleString()} tokens)
+                        </strong>
+                        . Groq&apos;s free tier has a 12K tokens/minute cap across prompt + blueprint output, so specs under{" "}
+                        <strong>
+                          {GROQ_SPEC_BUDGET.recommendedMaxWords.toLocaleString()}–
+                          {GROQ_SPEC_BUDGET.warningMaxWords.toLocaleString()} words
+                        </strong>{" "}
+                        give the cleanest results. You can still continue as-is, condense it with your spec agent, or switch to{" "}
+                        <strong>ChatGPT (OpenAI)</strong> or{" "}
+                        <strong>Claude</strong> for unlimited large PRDs.
+                      </p>
+                      <div className="flex flex-wrap items-center gap-2">
+                        <button
+                          type="button"
+                          onClick={() => void handleCopyCondensePrompt()}
+                          className="inline-flex shrink-0 cursor-pointer items-center gap-1.5 rounded-lg border border-amber-400/40 bg-amber-500/20 px-2.5 py-1.5 font-semibold text-amber-50 transition-colors hover:bg-amber-500/30"
+                        >
+                          {copiedCondensePrompt ? (
+                            <>
+                              <Check className="h-3.5 w-3.5" />
+                              Copied condense prompt!
+                            </>
+                          ) : (
+                            <>
+                              <Copy className="h-3.5 w-3.5" />
+                              Copy condense prompt for your agent
+                            </>
+                          )}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setSetupStepIndex(2);
+                            setStep("setup");
+                          }}
+                          className="shrink-0 cursor-pointer rounded-lg border border-amber-400/30 bg-transparent px-2.5 py-1.5 font-medium text-amber-100 transition-colors hover:bg-amber-500/15"
+                        >
+                          Switch to OpenAI / Claude
+                        </button>
+                      </div>
+                    </div>
+                  )}
                 </div>
               )}
 

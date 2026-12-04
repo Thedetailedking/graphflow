@@ -122,7 +122,7 @@ export function HeroLanding({
           <div className="animate-blur-in delay-300 grid grid-cols-1 gap-2 pt-2 text-xs text-muted-foreground sm:flex sm:flex-wrap sm:items-center sm:gap-x-6 sm:gap-y-2">
             <span className="inline-flex items-center gap-1.5">
               <CheckCircle2 className="h-3.5 w-3.5 shrink-0 text-primary" />
-              Free Groq, OpenRouter &amp; Gemini keys (no card)
+              Free Groq key (no card) or bring OpenAI &amp; Claude
             </span>
             <span className="inline-flex items-center gap-1.5">
               <ShieldCheck className="h-3.5 w-3.5 shrink-0 text-primary" />

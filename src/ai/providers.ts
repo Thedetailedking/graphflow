@@ -1,18 +1,60 @@
 import { createAnthropic } from "@ai-sdk/anthropic";
-import { createGoogleGenerativeAI } from "@ai-sdk/google";
 import { createOpenAI } from "@ai-sdk/openai";
 import type { LanguageModelV1 } from "ai";
 import { z } from "zod";
 
-export const AI_PROVIDER_IDS = [
-  "groq",
-  "openrouter",
-  "google",
-  "openai",
-  "anthropic",
-] as const;
+export const AI_PROVIDER_IDS = ["groq", "openai", "anthropic"] as const;
 export const aiProviderIdSchema = z.enum(AI_PROVIDER_IDS);
 export type AiProviderId = z.infer<typeof aiProviderIdSchema>;
+
+export function normalizeAiProviderId(value: unknown): AiProviderId {
+  const parsed = aiProviderIdSchema.safeParse(value);
+  return parsed.success ? parsed.data : "groq";
+}
+
+/**
+ * Reverse-engineered free-tier spec budget for Groq (`llama-3.3-70b-versatile`, 12K TPM).
+ * Fixed Generate Blueprint prompt + JSON contract + Q&A (~2,750 tokens) +
+ * full Blueprint JSON output (~4,500–5,500 tokens) leaves ~3,500–4,000 tokens
+ * (~2,200–2,500 words) of safe headroom for the user's spec document.
+ * Paid providers (OpenAI GPT-4.1 & Claude Sonnet) have 200K–1M windows and are unaffected.
+ */
+export const GROQ_SPEC_BUDGET = {
+  recommendedMaxWords: 2200,
+  warningMaxWords: 2500,
+  recommendedMaxTokens: 3000,
+  warningMaxTokens: 3300,
+  freeTierTpm: 12000,
+  tokensPerWord: 1.35,
+} as const;
+
+export interface SpecBudgetEstimate {
+  words: number;
+  estimatedTokens: number;
+  exceedsGroqRecommended: boolean;
+}
+
+export function estimateSpecBudget(specText: string): SpecBudgetEstimate {
+  const trimmed = specText.trim();
+  const words = trimmed ? trimmed.split(/\s+/).length : 0;
+  const estimatedTokens = Math.ceil(words * GROQ_SPEC_BUDGET.tokensPerWord);
+  return {
+    words,
+    estimatedTokens,
+    exceedsGroqRecommended:
+      words > GROQ_SPEC_BUDGET.warningMaxWords ||
+      estimatedTokens > GROQ_SPEC_BUDGET.warningMaxTokens,
+  };
+}
+
+export function buildGroqCondensePrompt(): string {
+  return [
+    `Please condense my project specification so it stays under ${GROQ_SPEC_BUDGET.recommendedMaxWords.toLocaleString()} words (hard cap ${GROQ_SPEC_BUDGET.warningMaxWords.toLocaleString()} words / ~${GROQ_SPEC_BUDGET.recommendedMaxTokens.toLocaleString()} tokens) while preserving 100% of the important details:`,
+    "- Keep every user role & permission, core workflow, concrete business rule/limit/status enum, data entity, external integration, stack choice, and numbered build phase.",
+    "- Replace repetitive prose and long marketing paragraphs with crisp, high-signal bullet points.",
+    "- Do not drop edge cases, security/access rules, or MVP in-scope / non-goal boundaries.",
+  ].join("\n");
+}
 
 export interface AiProviderConfig {
   id: AiProviderId;
@@ -27,33 +69,13 @@ export interface AiProviderConfig {
 export const AI_PROVIDERS: Record<AiProviderId, AiProviderConfig> = {
   groq: {
     id: "groq",
-    name: "Groq",
+    name: "Groq (Free)",
     featuredForBeginners: true,
     defaultModel: "llama-3.3-70b-versatile",
     keyPrefixHint: "gsk_...",
     docsUrl: "https://console.groq.com/keys",
     summary:
-      "Free API key in 20 seconds (no credit card). Best for short-to-medium specs; very long PRDs may hit Groq's free token limit.",
-  },
-  openrouter: {
-    id: "openrouter",
-    name: "OpenRouter",
-    featuredForBeginners: false,
-    defaultModel: "anthropic/claude-sonnet-4",
-    keyPrefixHint: "sk-or-v1-...",
-    docsUrl: "https://openrouter.ai/keys",
-    summary:
-      "Paid balance routed to smart mid-tier models (Claude Sonnet 4 / GPT-4.1 / Gemini 2.5 Flash) for sharper questions and long PRDs.",
-  },
-  google: {
-    id: "google",
-    name: "Google Gemini",
-    featuredForBeginners: true,
-    defaultModel: "gemini-2.5-flash",
-    keyPrefixHint: "AIza...",
-    docsUrl: "https://aistudio.google.com/apikey",
-    summary:
-      "Free API key via Google AI Studio (no credit card). 1M-token context window—best free option for long PRDs.",
+      "Free API key in 20 seconds (no credit card). Best for specs up to ~2,500 words (~3,300 tokens) due to Groq's free 12K TPM limit.",
   },
   openai: {
     id: "openai",
@@ -63,7 +85,7 @@ export const AI_PROVIDERS: Record<AiProviderId, AiProviderConfig> = {
     keyPrefixHint: "sk-...",
     docsUrl: "https://platform.openai.com/api-keys",
     summary:
-      "Paid OpenAI API key. Uses full GPT-4.1 (not mini) for sharper discovery questions and reliable large-PRD blueprints.",
+      "Paid OpenAI API key (1M-token window). Uses full GPT-4.1 for sharper discovery questions and large, detailed PRDs with no tight word cap.",
   },
   anthropic: {
     id: "anthropic",
@@ -73,7 +95,7 @@ export const AI_PROVIDERS: Record<AiProviderId, AiProviderConfig> = {
     keyPrefixHint: "sk-ant-...",
     docsUrl: "https://console.anthropic.com/settings/keys",
     summary:
-      "Paid Anthropic API key. Uses Claude Sonnet for top-tier architectural depth and nuanced discovery questions.",
+      "Paid Anthropic API key (200K-token window). Uses Claude Sonnet for top-tier architectural depth and large PRDs with no tight word cap.",
   },
 };
 
@@ -86,18 +108,6 @@ export const FALLBACK_MODELS_BY_PROVIDER: Record<
     "meta-llama/llama-4-scout-17b-16e-instruct",
     "qwen/qwen3-32b",
     "llama-3.1-8b-instant",
-  ],
-  openrouter: [
-    "anthropic/claude-sonnet-4",
-    "openai/gpt-4.1",
-    "google/gemini-2.5-flash",
-    "openai/gpt-4o",
-  ],
-  google: [
-    "gemini-2.5-flash",
-    "gemini-2.5-flash-lite",
-    "gemini-2.0-flash",
-    "gemini-3-flash-preview",
   ],
   openai: ["gpt-4.1", "gpt-4o", "gpt-4.1-mini", "gpt-4o-mini"],
   anthropic: [
@@ -162,25 +172,6 @@ export function createByokModel(credentials: ByokCredentials): LanguageModelV1 {
         compatibility: "compatible",
       });
       return groq(resolvedModel, { structuredOutputs: false });
-    }
-    case "openrouter": {
-      const openrouter = createOpenAI({
-        apiKey,
-        baseURL: "https://openrouter.ai/api/v1",
-        compatibility: "compatible",
-        headers: {
-          "HTTP-Referer": "https://graphflow-lake.vercel.app",
-          "X-Title": "GraphFlow",
-        },
-      });
-      return openrouter(resolvedModel, { structuredOutputs: false });
-    }
-    case "google": {
-      const google = createGoogleGenerativeAI({ apiKey });
-      // WHY: Disable Gemini's server-side OpenAPI responseSchema finite-state compiler.
-      // structuredOutputs: false still enforces responseMimeType: "application/json" + AI SDK schema
-      // instructions + Zod validation, avoiding 20-35s grammar compilation stalls and state-limit 400s.
-      return google(resolvedModel, { structuredOutputs: false });
     }
     case "openai": {
       const openai = createOpenAI({ apiKey });
@@ -250,66 +241,18 @@ export function rankDiscoveredModels(
       });
   }
 
-  if (provider === "openrouter") {
-    const excluded =
-      /embed|image|audio|tts|whisper|guard|moderation|vl-|vision-only|deepresearch|:free$|openrouter\/free|openrouter\/auto/i;
-    const eligible = unique.filter(
-      (id) =>
-        /^(anthropic|openai|google)\//i.test(id) &&
-        !excluded.test(id),
-    );
-    return eligible.sort((a, b) => {
-      const score = (m: string) => {
-        const lower = m.toLowerCase();
-        // Prioritize smart, reasonably priced mid-tier flagship models (Sonnet / GPT-4.1 / Gemini Flash)
-        // over weak mini/nano/haiku models and expensive slow opus/o1/o3 models.
-        if (lower === "anthropic/claude-sonnet-4.5") return 1000;
-        if (lower === "anthropic/claude-sonnet-4") return 980;
-        if (lower === "openai/gpt-4.1") return 950;
-        if (lower === "google/gemini-2.5-flash") return 910;
-        if (lower.includes("claude-3.7-sonnet") || lower.includes("claude-3.5-sonnet")) return 880;
-        if (lower === "openai/gpt-4o") return 850;
-        if (lower === "google/gemini-2.5-pro") return 820;
-        if (lower === "openai/gpt-4.1-mini") return 560;
-        if (lower === "openai/gpt-4o-mini") return 520;
-        if (/opus|o1|o3|thinking|preview|beta|extended|nano|haiku/i.test(lower)) return 200;
-        return parseVersionScore(lower) * 10;
-      };
-      return score(b) - score(a);
-    });
-  }
-
-  if (provider === "google") {
-    const excluded =
-      /embedding|imagen|veo|tts|audio|live|aqa|bison|robotics|computer-use|image-generation|image-preview|dialog|learnlm|gemma|nano/i;
-    return unique
-      .filter((id) => id.startsWith("gemini-") && !excluded.test(id))
-      .sort((a, b) => {
-        const score = (m: string) => {
-          let s = parseVersionScore(m) * 10;
-          if (m.includes("flash")) s += 100;
-          else if (m.includes("pro")) s += 60;
-          // Prefer full Flash over flash-lite for sharper questions, keeping lite as fast fallback
-          if (!m.includes("lite")) s += 10;
-          if (!/preview|exp/i.test(m)) s += 25;
-          else if (/preview/i.test(m)) s += 5;
-          return s;
-        };
-        return score(b) - score(a);
-      });
-  }
-
   if (provider === "openai") {
+    // WHY: Exclude reasoning-only/realtime/audio/codex/nano variants so auto-discovery
+    // always selects fast, temperature-compatible flagship chat models (GPT-4.1 / GPT-4o).
     const excluded =
-      /audio|realtime|image|tts|whisper|transcribe|search|embedding|moderation|instruct|nano/i;
+      /audio|realtime|image|tts|whisper|transcribe|search|embedding|moderation|instruct|nano|codex|chat-latest/i;
     return unique
       .filter(
-        (id) => /^(gpt-5|gpt-4\.1|gpt-4o|o4-mini|o3-mini)/i.test(id) && !excluded.test(id),
+        (id) => /^(gpt-4\.1|gpt-4o)/i.test(id) && !excluded.test(id),
       )
       .sort((a, b) => {
         const score = (m: string) => {
           const lower = m.toLowerCase();
-          // Prefer smart, cost-effective full GPT-4.1 / GPT-4o over weaker mini models
           if (lower === "gpt-4.1") return 1000;
           if (lower === "gpt-4o") return 920;
           if (lower === "gpt-4.1-mini") return 760;
@@ -328,11 +271,18 @@ export function rankDiscoveredModels(
     .filter((id) => id.startsWith("claude-"))
     .sort((a, b) => {
       const score = (m: string) => {
-        let s = parseVersionScore(m) * 10;
-        if (m.includes("sonnet")) s += 100;
-        else if (m.includes("haiku")) s += 70;
-        else if (m.includes("opus")) s += 40;
-        if (m.includes("latest")) s += 10;
+        const lower = m.toLowerCase();
+        // Prefer latest Claude Sonnet models first (fast, deep, high JSON reliability)
+        if (lower.startsWith("claude-sonnet-4-6")) return 1050;
+        if (lower.startsWith("claude-sonnet-4-5")) return 1000;
+        if (lower.startsWith("claude-sonnet-4")) return 960;
+        if (lower.includes("3-7-sonnet")) return 900;
+        if (lower.includes("3-5-sonnet")) return 860;
+        let s = parseVersionScore(lower) * 10;
+        if (lower.includes("sonnet")) s += 100;
+        else if (lower.includes("haiku")) s += 70;
+        else if (lower.includes("opus")) s += 40;
+        if (lower.includes("latest")) s += 10;
         return s;
       };
       return score(b) - score(a);
@@ -382,46 +332,6 @@ export async function discoverProviderModels(
         "groq",
         (data.data ?? []).map((m) => m.id ?? ""),
       );
-    }
-
-    if (provider === "openrouter") {
-      const res = await fetch("https://openrouter.ai/api/v1/models", {
-        headers: { Authorization: `Bearer ${apiKey}` },
-        signal: controller.signal,
-        cache: "no-store",
-      });
-      if (!res.ok) return [...FALLBACK_MODELS_BY_PROVIDER.openrouter];
-      const data = (await res.json()) as { data?: { id?: string }[] };
-      const ranked = rankDiscoveredModels(
-        "openrouter",
-        (data.data ?? []).map((m) => m.id ?? ""),
-      );
-      return ranked.length > 0
-        ? ranked
-        : [...FALLBACK_MODELS_BY_PROVIDER.openrouter];
-    }
-
-    if (provider === "google") {
-      const res = await fetch(
-        `https://generativelanguage.googleapis.com/v1beta/models?key=${encodeURIComponent(apiKey)}`,
-        { signal: controller.signal, cache: "no-store" },
-      );
-      if (!res.ok) return [];
-      const data = (await res.json()) as {
-        models?: {
-          name?: string;
-          supportedGenerationMethods?: string[];
-        }[];
-      };
-      const eligible = (data.models ?? [])
-        .filter(
-          (m) =>
-            m.name &&
-            Array.isArray(m.supportedGenerationMethods) &&
-            m.supportedGenerationMethods.includes("generateContent"),
-        )
-        .map((m) => m.name!);
-      return rankDiscoveredModels("google", eligible);
     }
 
     if (provider === "openai") {
@@ -533,7 +443,8 @@ export function isModelAvailabilityError(error: unknown): boolean {
     statusCode === 500 ||
     statusCode === 502 ||
     statusCode === 503 ||
-    statusCode === 504
+    statusCode === 504 ||
+    statusCode === 529
   ) {
     return true;
   }
@@ -718,18 +629,12 @@ export function sanitizeAiError(error: unknown, rawApiKey?: string): string {
   }
 
   if (
-    lower.includes("data policy") ||
-    lower.includes("free model publication")
-  ) {
-    return "OpenRouter requires enabling 'Free model publication' for free models. Open openrouter.ai/settings/privacy, turn on that toggle once, and try again.";
-  }
-
-  if (
     ctx.statusCode === 402 ||
     lower.includes("more credits") ||
-    lower.includes("insufficient credits")
+    lower.includes("insufficient credits") ||
+    lower.includes("credit balance is too low")
   ) {
-    return "This provider account has insufficient credits for the selected model. Use a free-tier model or switch to Google Gemini / Groq.";
+    return "This provider account has insufficient credits for the selected model. Add billing credits or switch to Groq (free).";
   }
 
   if (
@@ -742,7 +647,7 @@ export function sanitizeAiError(error: unknown, rawApiKey?: string): string {
     lower.includes("prompt is too long") ||
     lower.includes("reduce your message size")
   ) {
-    return "This project specification exceeded the selected model's per-request token limit. Switch to Google Gemini (free, 1M token window) or OpenRouter for very large documents.";
+    return `This project specification exceeded Groq's free per-request token limit (12K TPM). Condense your spec to ~${GROQ_SPEC_BUDGET.recommendedMaxWords.toLocaleString()}–${GROQ_SPEC_BUDGET.warningMaxWords.toLocaleString()} words or switch to ChatGPT (OpenAI) or Claude for large PRDs.`;
   }
 
   if (
@@ -759,7 +664,7 @@ export function sanitizeAiError(error: unknown, rawApiKey?: string): string {
     lower.includes("provider returned error") ||
     lower.includes("no endpoints found")
   ) {
-    return "The provider's free upstream models are temporarily busy or returned an error. Tap Continue again in a few seconds—or check openrouter.ai/settings/privacy (Free model publication) or switch to Google Gemini.";
+    return "The AI provider returned an upstream error. Please tap Continue again in a few seconds—or switch to another provider.";
   }
 
   if (
@@ -771,6 +676,8 @@ export function sanitizeAiError(error: unknown, rawApiKey?: string): string {
   }
 
   if (
+    ctx.statusCode === 529 ||
+    lower.includes("529") ||
     lower.includes("high demand") ||
     lower.includes("overloaded") ||
     lower.includes("503") ||

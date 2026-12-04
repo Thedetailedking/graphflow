@@ -84,7 +84,11 @@ export const listMaskedUserApiKeys = cache(
       return [];
     }
 
-    return (data as StoredKeyRow[]).map(toSummary);
+    return (data as Array<Omit<StoredKeyRow, "provider"> & { provider: string }>)
+      .filter((row): row is StoredKeyRow =>
+        aiProviderIdSchema.safeParse(row.provider).success,
+      )
+      .map(toSummary);
   },
 );
 

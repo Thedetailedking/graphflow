@@ -556,7 +556,7 @@ function repairJsonText(input: string): string {
 /**
  * Provider-agnostic JSON extractor & parser. Handles raw JSON, markdown fences,
  * `<think>...</think>` reasoning blocks (DeepSeek/Qwen3), trailing commas, and
- * minor truncation cleanly across Groq, OpenRouter, Gemini, OpenAI, and Claude.
+ * minor truncation cleanly across Groq, OpenAI, and Claude.
  */
 export function extractAndParseJson(rawText: string): unknown {
   const withoutThinking = rawText
@@ -1227,19 +1227,6 @@ export function normalizeBlueprint(
   return projectBlueprintSchema.parse(candidate);
 }
 
-function buildProviderOptionsForModel(modelId: string) {
-  // Cap reasoning latency on Gemini 2.5 Flash so large blueprint JSON returns in seconds
-  // without risking serverless timeouts; skip on 2.0/Pro/3.x/OpenAI/Anthropic/Groq/OpenRouter.
-  if (modelId.includes("2.5-flash")) {
-    return {
-      google: {
-        thinkingConfig: { thinkingBudget: 512 },
-      },
-    };
-  }
-  return undefined;
-}
-
 /**
  * Verifies that a raw LLM-generated blueprint JSON actually reached the later
  * top-level sections (`buildPlan.phases`, `codeStandards`, `workflowConfig`)
@@ -1275,10 +1262,9 @@ function assertBlueprintNotTruncated(
  * extraction/repair + completeness check + validation inside `runWithAutoModelFallback`.
  *
  * WHY: Provider-specific `generateObject` / `response_format` / tool-calling modes fail
- * inconsistently across Groq (`tool_use_failed` / `json_validate_failed`), Gemini
- * (`response_schema` grammar compiler 400s), OpenRouter `:free` models, and custom gateways.
+ * inconsistently across Groq (`tool_use_failed` / `json_validate_failed`) and custom gateways.
  * Plain `generateText` + explicit JSON contract + jsonrepair + completeness gate + self-healing
- * normalizers works identically across every provider and fails over cleanly on bad/truncated output.
+ * normalizers works identically across Groq, OpenAI, and Claude and fails over cleanly on bad/truncated output.
  */
 async function generateValidatedJson<T>(
   params: {
@@ -1299,9 +1285,10 @@ async function generateValidatedJson<T>(
 
   const runOnce = async (
     model: LanguageModelV1,
-    modelId: string,
+    _modelId: string,
     abortSignal?: AbortSignal,
   ): Promise<T> => {
+    void _modelId;
     const { text, finishReason } = await generateText({
       model,
       system: fullSystem,
@@ -1310,7 +1297,6 @@ async function generateValidatedJson<T>(
       maxTokens: params.maxTokens,
       maxRetries: 0,
       abortSignal,
-      providerOptions: buildProviderOptionsForModel(modelId),
     });
 
     const parsed = extractAndParseJson(text);
@@ -1344,15 +1330,15 @@ function resolveFirstAttemptTimeoutMs(
 ): number {
   const provider = credentials?.provider;
   if (mode === "analyze") {
-    if (provider === "openrouter" || credentials?.baseUrl) return 60_000;
+    if (credentials?.baseUrl) return 60_000;
     if (provider === "anthropic" || provider === "openai") return 50_000;
     return 40_000;
   }
-  // Generate / tweak outputs large structured JSON; give third-party aggregators
-  // (OpenRouter) and flagship models ample time to finish on attempt #1 so we never
+  // Generate / tweak outputs large structured JSON; give flagship paid models
+  // (OpenAI GPT-4.1 / Claude Sonnet) ample time to finish on attempt #1 so we never
   // abort a 90%-complete paid generation and waste credits on a doomed retry.
-  if (provider === "openrouter" || credentials?.baseUrl) return 90_000;
-  if (provider === "anthropic" || provider === "openai") return 75_000;
+  if (credentials?.baseUrl) return 90_000;
+  if (provider === "anthropic" || provider === "openai") return 80_000;
   return 55_000;
 }
 

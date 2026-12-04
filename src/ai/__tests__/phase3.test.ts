@@ -3,12 +3,17 @@ import { MockLanguageModelV1 } from "ai/test";
 import JSZip from "jszip";
 import { describe, expect, it } from "vitest";
 import {
+  AI_PROVIDER_IDS,
+  GROQ_SPEC_BUDGET,
   analyzeSpecification,
   buildGenerateBlueprintPrompt,
+  buildGroqCondensePrompt,
   createByokModel,
+  estimateSpecBudget,
   extractAndParseJson,
   generateProjectBlueprint,
   isModelAvailabilityError,
+  normalizeAiProviderId,
   normalizeBlueprint,
   normalizeClarificationRound,
   parseInspirationSources,
@@ -361,33 +366,36 @@ describe("Phase 3 — Stateless BYOK AI Pipeline", () => {
     expect(collectSchemaViolations(blueprintJsonSchema)).toEqual([]);
   });
 
-  it("ranks live-discovered models per provider and detects retired-model availability errors", () => {
-    const rankedGoogle = rankDiscoveredModels("google", [
-      "models/text-embedding-004",
-      "models/imagen-3.0-generate-002",
-      "models/gemini-2.5-flash",
-      "models/gemini-3.5-flash-lite",
-      "models/gemini-3.8-flash",
-      "models/gemini-3.5-pro",
-    ]);
-    expect(rankedGoogle[0]).toBe("gemini-3.8-flash");
-    expect(rankedGoogle).not.toContain("text-embedding-004");
-    expect(rankedGoogle).not.toContain("imagen-3.0-generate-002");
+  it("ranks live-discovered models for OpenAI and Claude and detects availability errors", () => {
+    expect(AI_PROVIDER_IDS).toEqual(["groq", "openai", "anthropic"]);
+    expect(normalizeAiProviderId("google")).toBe("groq");
+    expect(normalizeAiProviderId("openrouter")).toBe("groq");
+    expect(normalizeAiProviderId("openai")).toBe("openai");
+    expect(normalizeAiProviderId("anthropic")).toBe("anthropic");
 
     const rankedOpenAi = rankDiscoveredModels("openai", [
       "gpt-4o-audio-preview",
       "gpt-4o-mini",
       "gpt-4.1-mini",
       "gpt-4.1",
+      "o3-mini",
     ]);
     expect(rankedOpenAi[0]).toBe("gpt-4.1");
     expect(rankedOpenAi).not.toContain("gpt-4o-audio-preview");
+    expect(rankedOpenAi).not.toContain("o3-mini");
+
+    const rankedAnthropic = rankDiscoveredModels("anthropic", [
+      "claude-3-5-haiku-latest",
+      "claude-3-7-sonnet-20250219",
+      "claude-sonnet-4-20250514",
+      "claude-sonnet-4-5-20250929",
+    ]);
+    expect(rankedAnthropic[0]).toBe("claude-sonnet-4-5-20250929");
+    expect(rankedAnthropic[1]).toBe("claude-sonnet-4-20250514");
 
     expect(
       isModelAvailabilityError(
-        new Error(
-          "This model models/gemini-2.5-flash is no longer available to new users.",
-        ),
+        new Error("This model is no longer available to new users."),
       ),
     ).toBe(true);
     expect(
@@ -395,6 +403,11 @@ describe("Phase 3 — Stateless BYOK AI Pipeline", () => {
         new Error(
           "Failed after 3 attempts. Last error: This model is currently experiencing high demand. Spikes in demand are usually temporary.",
         ),
+      ),
+    ).toBe(true);
+    expect(
+      isModelAvailabilityError(
+        Object.assign(new Error("overloaded_error"), { statusCode: 529 }),
       ),
     ).toBe(true);
     expect(
@@ -411,30 +424,6 @@ describe("Phase 3 — Stateless BYOK AI Pipeline", () => {
     expect(
       isModelAvailabilityError(new Error("Provider returned error")),
     ).toBe(true);
-    expect(
-      isModelAvailabilityError(
-        Object.assign(new Error("No endpoints found"), {
-          responseBody: JSON.stringify({
-            error: {
-              message:
-                "No endpoints found matching your data policy (Free model publication)",
-            },
-          }),
-        }),
-      ),
-    ).toBe(false);
-    expect(
-      sanitizeAiError(
-        Object.assign(new Error("Provider returned error"), {
-          responseBody: JSON.stringify({
-            error: {
-              message:
-                "No endpoints found matching your data policy (Free model publication)",
-            },
-          }),
-        }),
-      ),
-    ).toContain("openrouter.ai/settings/privacy");
   });
 
   it("sanitizes provider errors, converts timeouts cleanly, and redacts raw API keys", () => {
@@ -499,7 +488,7 @@ describe("Phase 3 — Stateless BYOK AI Pipeline", () => {
     ).toEqual(expect.arrayContaining(["graphify", "ponytail"]));
   });
 
-  it("ranks Groq and OpenRouter free models and instantiates Groq, OpenRouter, and custom baseUrl models", () => {
+  it("ranks Groq models, instantiates Groq/OpenAI/Claude/custom models, and estimates Groq spec budget", () => {
     const groqRanked = rankDiscoveredModels("groq", [
       "whisper-large-v3",
       "llama-guard-3-8b",
@@ -517,23 +506,23 @@ describe("Phase 3 — Stateless BYOK AI Pipeline", () => {
     expect(groqRanked).not.toContain("whisper-large-v3");
     expect(groqRanked).not.toContain("llama-guard-3-8b");
 
-    const openRouterRanked = rankDiscoveredModels("openrouter", [
-      "openai/gpt-4.1-mini",
-      "anthropic/claude-sonnet-4",
-      "google/gemini-2.5-flash",
-      "meta-llama/llama-3.3-70b-instruct:free",
-      "openrouter/free",
-    ]);
-    expect(openRouterRanked[0]).toBe("anthropic/claude-sonnet-4");
-    expect(openRouterRanked).toContain("openai/gpt-4.1-mini");
-    expect(openRouterRanked).not.toContain("openrouter/free");
-    expect(openRouterRanked).not.toContain("meta-llama/llama-3.3-70b-instruct:free");
-
     const groqModel = createByokModel({
       provider: "groq",
       apiKey: "gsk_test_1234567890",
     });
     expect(groqModel.modelId).toBe("llama-3.3-70b-versatile");
+
+    const openaiModel = createByokModel({
+      provider: "openai",
+      apiKey: "sk-test_1234567890",
+    });
+    expect(openaiModel.modelId).toBe("gpt-4.1");
+
+    const claudeModel = createByokModel({
+      provider: "anthropic",
+      apiKey: "sk-ant-test_1234567890",
+    });
+    expect(claudeModel.modelId).toBe("claude-sonnet-4-5");
 
     expect(
       isModelAvailabilityError(
@@ -548,12 +537,6 @@ describe("Phase 3 — Stateless BYOK AI Pipeline", () => {
       ).toLowerCase(),
     ).toContain("token limit");
 
-    const openRouterModel = createByokModel({
-      provider: "openrouter",
-      apiKey: "sk-or-v1-test_1234567890",
-    });
-    expect(openRouterModel.modelId).toBe("anthropic/claude-sonnet-4");
-
     const customGatewayModel = createByokModel({
       provider: "groq",
       apiKey: "sk-freellmapi-1234567890",
@@ -561,6 +544,16 @@ describe("Phase 3 — Stateless BYOK AI Pipeline", () => {
       baseUrl: "http://localhost:3001/v1",
     });
     expect(customGatewayModel.modelId).toBe("auto");
+
+    const shortSpec = estimateSpecBudget("word ".repeat(500));
+    expect(shortSpec.words).toBe(500);
+    expect(shortSpec.exceedsGroqRecommended).toBe(false);
+
+    const longSpec = estimateSpecBudget(
+      "word ".repeat(GROQ_SPEC_BUDGET.warningMaxWords + 100),
+    );
+    expect(longSpec.exceedsGroqRecommended).toBe(true);
+    expect(buildGroqCondensePrompt()).toContain("2,200");
   });
 
   it("extracts and repairs messy LLM JSON across all providers (<think> blocks, fences, trailing commas, truncation) and heals partial blueprints", () => {
