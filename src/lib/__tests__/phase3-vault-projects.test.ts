@@ -2,16 +2,17 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { createBlueprintFromPreset } from "@/domain";
 import { encryptApiKey } from "@/lib/crypto-vault";
 
-const TEST_SECRET = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
+const TEST_SECRET =
+  "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
 
 const {
   mockRequireAuthSession,
-  mockAdminDbFrom,
-  mockAdminStorageFrom,
+  mockConvexQuery,
+  mockConvexMutation,
 } = vi.hoisted(() => ({
   mockRequireAuthSession: vi.fn(),
-  mockAdminDbFrom: vi.fn(),
-  mockAdminStorageFrom: vi.fn(),
+  mockConvexQuery: vi.fn(),
+  mockConvexMutation: vi.fn(),
 }));
 
 vi.mock("@/lib/insforge/server", () => {
@@ -24,13 +25,19 @@ vi.mock("@/lib/insforge/server", () => {
   return {
     UnauthorizedError,
     requireAuthSession: mockRequireAuthSession,
-    getInsForgeAdminClient: () => ({
-      database: {
-        from: mockAdminDbFrom,
-      },
-      storage: {
-        from: mockAdminStorageFrom,
-      },
+  };
+});
+
+vi.mock("@/lib/convex/client", async () => {
+  const actual = await vi.importActual<typeof import("@/lib/convex/client")>(
+    "@/lib/convex/client",
+  );
+  return {
+    ...actual,
+    getConvexServerSecret: () => "test-convex-server-secret-123456",
+    getConvexHttpClient: () => ({
+      query: mockConvexQuery,
+      mutation: mockConvexMutation,
     }),
   };
 });
@@ -43,6 +50,7 @@ import {
   GET as projectGet,
 } from "@/app/api/projects/[id]/route";
 import { GET as projectDocumentGet } from "@/app/api/projects/[id]/document/route";
+import { hashPassword, verifyPassword } from "@/lib/convex/client";
 import {
   buildStackSummary,
   sanitizeStorageFileName,
@@ -52,10 +60,10 @@ import {
   VaultKeyNotFoundError,
 } from "@/lib/insforge/vault";
 
-const USER_ID = "11111111-2222-4333-8444-555555555555";
-const PROJECT_ID = "aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee";
+const USER_ID = "j9711111122223333444455555";
+const PROJECT_ID = "jd7aaaaaabbbbccccddddeeee";
 
-describe("Phase 3 — Encrypted API Key Vault & Saved Projects API", () => {
+describe("Phase 3 — Encrypted API Key Vault & Saved Projects API (Convex)", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     process.env.KEY_ENCRYPTION_SECRET = TEST_SECRET;
@@ -63,6 +71,13 @@ describe("Phase 3 — Encrypted API Key Vault & Saved Projects API", () => {
       user: { id: USER_ID, email: "builder@example.com" },
       profile: null,
     });
+  });
+
+  it("hashes and verifies passwords with salted scrypt safely", () => {
+    const hash = hashPassword("MyStrongPass123!");
+    expect(hash.startsWith("scrypt$")).toBe(true);
+    expect(verifyPassword("MyStrongPass123!", hash)).toBe(true);
+    expect(verifyPassword("WrongPass!", hash)).toBe(false);
   });
 
   it("blocks unauthenticated requests on /api/keys and /api/projects with HTTP 401", async () => {
@@ -76,48 +91,46 @@ describe("Phase 3 — Encrypted API Key Vault & Saved Projects API", () => {
           new Request("http://localhost/api/keys", {
             method: "POST",
             headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ provider: "google", apiKey: "AIzaSyTestKey12345" }),
+            body: JSON.stringify({
+              provider: "groq",
+              apiKey: "gsk_TestKey12345678",
+            }),
           }),
         )
       ).status,
     ).toBe(401);
     expect(
       (
-        await keyDelete(new Request("http://localhost/api/keys/google", { method: "DELETE" }), {
-          params: Promise.resolve({ provider: "google" }),
-        })
+        await keyDelete(
+          new Request("http://localhost/api/keys/groq", { method: "DELETE" }),
+          { params: Promise.resolve({ provider: "groq" }) },
+        )
       ).status,
     ).toBe(401);
     expect((await projectsGet()).status).toBe(401);
     expect(
       (
-        await projectGet(new Request(`http://localhost/api/projects/${PROJECT_ID}`), {
-          params: Promise.resolve({ id: PROJECT_ID }),
-        })
+        await projectGet(
+          new Request(`http://localhost/api/projects/${PROJECT_ID}`),
+          { params: Promise.resolve({ id: PROJECT_ID }) },
+        )
       ).status,
     ).toBe(401);
   });
 
   it("POST /api/keys encrypts the key before upsert and never leaks plaintext or ciphertext in response", async () => {
-    let insertedPayload: Record<string, unknown>[] = [];
-    mockAdminDbFrom.mockReturnValue({
-      upsert: (rows: Record<string, unknown>[]) => {
-        insertedPayload = rows;
+    let savedArgs: Record<string, unknown> = {};
+    mockConvexMutation.mockImplementation(
+      async (_fn: unknown, args: Record<string, unknown>) => {
+        savedArgs = args;
         return {
-          select: () => ({
-            maybeSingle: async () => ({
-              data: {
-                provider: rows[0]?.provider,
-                key_hint: rows[0]?.key_hint,
-                preferred_model: rows[0]?.preferred_model,
-                updated_at: rows[0]?.updated_at,
-              },
-              error: null,
-            }),
-          }),
+          provider: args.provider,
+          keyHint: args.keyHint,
+          preferredModel: args.preferredModel ?? null,
+          updatedAt: "2026-12-09T00:00:00.000Z",
         };
       },
-    });
+    );
 
     const rawSecret = "gsk_SuperSecretGroqKey998877";
     const res = await keysPost(
@@ -134,20 +147,23 @@ describe("Phase 3 — Encrypted API Key Vault & Saved Projects API", () => {
 
     expect(res.status).toBe(200);
     const json = (await res.json()) as {
-      key: { provider: string; keyHint: string; preferredModel: string | null };
+      key: {
+        provider: string;
+        keyHint: string;
+        preferredModel: string | null;
+      };
     };
     const serialized = JSON.stringify(json);
     expect(serialized).not.toContain(rawSecret);
-    expect(serialized).not.toContain("encrypted_key");
+    expect(serialized).not.toContain("encryptedKey");
     expect(json.key.provider).toBe("groq");
     expect(json.key.keyHint).toBe("gsk_••••8877");
     expect(json.key.preferredModel).toBe("llama-3.3-70b-versatile");
 
-    // Verify ciphertext stored in DB is not plaintext
-    expect(insertedPayload[0]?.encrypted_key).toBeTruthy();
-    expect(insertedPayload[0]?.encrypted_key).not.toBe(rawSecret);
-    expect(insertedPayload[0]?.iv).toBeTruthy();
-    expect(insertedPayload[0]?.auth_tag).toBeTruthy();
+    expect(savedArgs.encryptedKey).toBeTruthy();
+    expect(savedArgs.encryptedKey).not.toBe(rawSecret);
+    expect(savedArgs.iv).toBeTruthy();
+    expect(savedArgs.authTag).toBeTruthy();
   });
 
   it("DELETE /api/keys/[provider] validates provider and deletes saved key", async () => {
@@ -157,44 +173,31 @@ describe("Phase 3 — Encrypted API Key Vault & Saved Projects API", () => {
     );
     expect(badRes.status).toBe(400);
 
-    const eqProvider = vi.fn().mockResolvedValue({ error: null });
-    const eqUser = vi.fn().mockReturnValue({ eq: eqProvider });
-    mockAdminDbFrom.mockReturnValue({
-      delete: () => ({ eq: eqUser }),
-    });
+    mockConvexMutation.mockResolvedValue({ deleted: true });
 
     const okRes = await keyDelete(
       new Request("http://localhost/api/keys/openai", { method: "DELETE" }),
       { params: Promise.resolve({ provider: "openai" }) },
     );
     expect(okRes.status).toBe(200);
-    expect(eqUser).toHaveBeenCalledWith("user_id", USER_ID);
-    expect(eqProvider).toHaveBeenCalledWith("provider", "openai");
+    expect(mockConvexMutation).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.objectContaining({ userId: USER_ID, provider: "openai" }),
+    );
   });
 
   it("resolveUserAiCredentials decrypts saved keys in memory and handles missing keys cleanly", async () => {
     const rawKey = "sk-ant-api03-vault-test-key-4321";
     const encrypted = encryptApiKey(rawKey, TEST_SECRET);
 
-    mockAdminDbFrom.mockReturnValue({
-      select: () => ({
-        eq: () => ({
-          eq: () => ({
-            maybeSingle: async () => ({
-              data: {
-                provider: "anthropic",
-                encrypted_key: encrypted.encryptedKey,
-                iv: encrypted.iv,
-                auth_tag: encrypted.authTag,
-                key_hint: encrypted.keyHint,
-                preferred_model: "claude-sonnet-4-20250514",
-                updated_at: "2026-11-28T00:00:00.000Z",
-              },
-              error: null,
-            }),
-          }),
-        }),
-      }),
+    mockConvexQuery.mockResolvedValueOnce({
+      provider: "anthropic",
+      encryptedKey: encrypted.encryptedKey,
+      iv: encrypted.iv,
+      authTag: encrypted.authTag,
+      keyHint: encrypted.keyHint,
+      preferredModel: "claude-sonnet-4-20250514",
+      updatedAt: "2026-11-28T00:00:00.000Z",
     });
 
     const resolved = await resolveUserAiCredentials(USER_ID, {
@@ -207,25 +210,15 @@ describe("Phase 3 — Encrypted API Key Vault & Saved Projects API", () => {
       model: "claude-sonnet-4-20250514",
     });
 
-    // Session-only passthrough never queries DB
-    mockAdminDbFrom.mockClear();
+    mockConvexQuery.mockClear();
     const sessionResolved = await resolveUserAiCredentials(USER_ID, {
       provider: "openai",
       apiKey: "sk-session-only-9876",
     });
     expect(sessionResolved.apiKey).toBe("sk-session-only-9876");
-    expect(mockAdminDbFrom).not.toHaveBeenCalled();
+    expect(mockConvexQuery).not.toHaveBeenCalled();
 
-    // Missing saved key throws VaultKeyNotFoundError
-    mockAdminDbFrom.mockReturnValue({
-      select: () => ({
-        eq: () => ({
-          eq: () => ({
-            maybeSingle: async () => ({ data: null, error: null }),
-          }),
-        }),
-      }),
-    });
+    mockConvexQuery.mockResolvedValueOnce(null);
     await expect(
       resolveUserAiCredentials(USER_ID, {
         provider: "groq",
@@ -244,30 +237,19 @@ describe("Phase 3 — Encrypted API Key Vault & Saved Projects API", () => {
       agentTargets: ["t3-code", "codex"],
     });
 
-    mockAdminDbFrom.mockReturnValue({
-      select: () => ({
-        eq: () => ({
-          eq: () => ({
-            maybeSingle: async () => ({
-              data: {
-                id: PROJECT_ID,
-                user_id: USER_ID,
-                name: blueprint.project.name,
-                slug: blueprint.project.slug,
-                stack_summary: buildStackSummary(blueprint),
-                raw_spec_text: "Original hospital spec text...",
-                source_file_name: "careflow-spec.pdf",
-                source_file_key: `${USER_ID}/abc-careflow-spec.pdf`,
-                source_file_size: 4096,
-                blueprint_json: blueprint,
-                created_at: "2026-11-28T00:00:00.000Z",
-                updated_at: "2026-11-28T00:00:00.000Z",
-              },
-              error: null,
-            }),
-          }),
-        }),
-      }),
+    mockConvexQuery.mockResolvedValueOnce({
+      id: PROJECT_ID,
+      userId: USER_ID,
+      name: blueprint.project.name,
+      slug: blueprint.project.slug,
+      stackSummary: buildStackSummary(blueprint),
+      rawSpecText: "Original hospital spec text...",
+      sourceFileName: "careflow-spec.pdf",
+      sourceFileKey: "kg2storageid123",
+      sourceFileSize: 4096,
+      blueprintJson: blueprint,
+      createdAt: "2026-11-28T00:00:00.000Z",
+      updatedAt: "2026-11-28T00:00:00.000Z",
     });
 
     const res = await projectGet(
@@ -299,38 +281,31 @@ describe("Phase 3 — Encrypted API Key Vault & Saved Projects API", () => {
       agentTargets: ["t3-code"],
     });
 
-    mockAdminDbFrom.mockReturnValue({
-      select: () => ({
-        eq: () => ({
-          eq: () => ({
-            maybeSingle: async () => ({
-              data: {
-                id: PROJECT_ID,
-                user_id: USER_ID,
-                name: blueprint.project.name,
-                slug: blueprint.project.slug,
-                stack_summary: "Next.js · Supabase",
-                raw_spec_text: "Spec text",
-                source_file_name: "My Spec (Final).md",
-                source_file_key: `${USER_ID}/123-My-Spec-Final.md`,
-                source_file_size: 21,
-                blueprint_json: blueprint,
-                created_at: "2026-11-28T00:00:00.000Z",
-                updated_at: "2026-11-28T00:00:00.000Z",
-              },
-              error: null,
-            }),
-          }),
-        }),
-      }),
-    });
+    mockConvexQuery
+      .mockResolvedValueOnce({
+        id: PROJECT_ID,
+        userId: USER_ID,
+        name: blueprint.project.name,
+        slug: blueprint.project.slug,
+        stackSummary: "Next.js · Supabase",
+        rawSpecText: "Spec text",
+        sourceFileName: "My Spec (Final).md",
+        sourceFileKey: "kg2storageid456",
+        sourceFileSize: 21,
+        blueprintJson: blueprint,
+        createdAt: "2026-11-28T00:00:00.000Z",
+        updatedAt: "2026-11-28T00:00:00.000Z",
+      })
+      .mockResolvedValueOnce("https://convex.cloud/storage/kg2storageid456");
 
-    mockAdminStorageFrom.mockReturnValue({
-      download: async () => ({
-        data: new Blob(["# Clinic Spec Content"], { type: "text/markdown" }),
-        error: null,
-      }),
-    });
+    const fetchSpy = vi
+      .spyOn(globalThis, "fetch")
+      .mockResolvedValueOnce(
+        new Response("# Clinic Spec Content", {
+          status: 200,
+          headers: { "Content-Type": "text/markdown" },
+        }),
+      );
 
     const res = await projectDocumentGet(
       new Request(`http://localhost/api/projects/${PROJECT_ID}/document`),
@@ -343,32 +318,11 @@ describe("Phase 3 — Encrypted API Key Vault & Saved Projects API", () => {
     );
     expect(res.headers.get("Cache-Control")).toBe("private, no-store");
     expect(await res.text()).toBe("# Clinic Spec Content");
+    fetchSpy.mockRestore();
   });
 
-  it("DELETE /api/projects/[id] removes both the DB row and stored source document", async () => {
-    const removeSpy = vi.fn().mockResolvedValue({ data: { message: "ok" }, error: null });
-    mockAdminStorageFrom.mockReturnValue({ remove: removeSpy });
-
-    mockAdminDbFrom.mockImplementation(() => ({
-      select: () => ({
-        eq: () => ({
-          eq: () => ({
-            maybeSingle: async () => ({
-              data: {
-                id: PROJECT_ID,
-                source_file_key: `${USER_ID}/file-spec.pdf`,
-              },
-              error: null,
-            }),
-          }),
-        }),
-      }),
-      delete: () => ({
-        eq: () => ({
-          eq: async () => ({ error: null }),
-        }),
-      }),
-    }));
+  it("DELETE /api/projects/[id] deletes the project via Convex", async () => {
+    mockConvexMutation.mockResolvedValueOnce({ deleted: true });
 
     const res = await projectDelete(
       new Request(`http://localhost/api/projects/${PROJECT_ID}`, {
@@ -378,7 +332,10 @@ describe("Phase 3 — Encrypted API Key Vault & Saved Projects API", () => {
     );
 
     expect(res.status).toBe(200);
-    expect(removeSpy).toHaveBeenCalledWith(`${USER_ID}/file-spec.pdf`);
+    expect(mockConvexMutation).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.objectContaining({ userId: USER_ID, projectId: PROJECT_ID }),
+    );
   });
 
   it("sanitizes storage filenames and builds concise stack summaries", () => {

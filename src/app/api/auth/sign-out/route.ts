@@ -1,12 +1,7 @@
-import { createAuthActions } from "@insforge/sdk/ssr";
-import {
-  DEFAULT_ACCESS_TOKEN_COOKIE,
-  DEFAULT_REFRESH_TOKEN_COOKIE,
-} from "@insforge/sdk/ssr/middleware";
 import { NextResponse, type NextRequest } from "next/server";
 import {
-  getInsForgeAnonKey,
-  getInsForgeBaseUrl,
+  revokeSessionByRawToken,
+  SESSION_COOKIE_NAME,
 } from "@/lib/insforge/server";
 
 export const runtime = "nodejs";
@@ -15,18 +10,14 @@ export async function POST(request: NextRequest) {
   const response = NextResponse.json({ signedOut: true }, { status: 200 });
 
   try {
-    const auth = createAuthActions({
-      baseUrl: getInsForgeBaseUrl(),
-      anonKey: getInsForgeAnonKey(),
-      requestCookies: request.cookies,
-      responseCookies: response.cookies,
-    });
-    await auth.signOut();
+    const rawToken = request.cookies.get(SESSION_COOKIE_NAME)?.value?.trim();
+    if (rawToken) {
+      await revokeSessionByRawToken(rawToken);
+    }
   } catch {
-    // Upstream token may already be expired; still wipe cookies below
+    // Still wipe cookies below even if session was already expired
   } finally {
-    response.cookies.delete(DEFAULT_ACCESS_TOKEN_COOKIE);
-    response.cookies.delete(DEFAULT_REFRESH_TOKEN_COOKIE);
+    response.cookies.delete(SESSION_COOKIE_NAME);
     response.cookies.delete("gf_oauth_verifier");
   }
 

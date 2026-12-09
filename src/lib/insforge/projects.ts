@@ -1,8 +1,12 @@
 import "server-only";
 
-import { randomUUID } from "node:crypto";
 import { projectBlueprintSchema, type ProjectBlueprint } from "@/domain";
-import { getInsForgeAdminClient } from "@/lib/insforge/server";
+import {
+  getConvexHttpClient,
+  getConvexServerSecret,
+} from "@/lib/convex/client";
+import { api } from "../../../convex/_generated/api";
+import type { Id } from "../../../convex/_generated/dataModel";
 
 export const SPEC_DOCUMENTS_BUCKET = "spec-documents";
 
@@ -25,24 +29,6 @@ export interface ProjectRecord extends ProjectSummary {
   rawSpecText: string;
   sourceFileKey: string | null;
   blueprint: ProjectBlueprint;
-}
-
-interface ProjectSummaryRow {
-  id: string;
-  name: string;
-  slug: string;
-  stack_summary: string;
-  source_file_name: string | null;
-  source_file_size: number | null;
-  created_at: string;
-  updated_at: string;
-}
-
-interface ProjectFullRow extends ProjectSummaryRow {
-  user_id: string;
-  raw_spec_text: string;
-  source_file_key: string | null;
-  blueprint_json: unknown;
 }
 
 export function isValidUuid(value: string): boolean {
@@ -77,33 +63,8 @@ export function buildStackSummary(blueprint: ProjectBlueprint): string {
   return unique.slice(0, 3).join(" · ") || blueprint.stack.language;
 }
 
-function toProjectSummary(row: ProjectSummaryRow): ProjectSummary {
-  return {
-    id: row.id,
-    name: row.name,
-    slug: row.slug,
-    stackSummary: row.stack_summary,
-    sourceFileName: row.source_file_name ?? null,
-    sourceFileSize: row.source_file_size ?? null,
-    createdAt: row.created_at,
-    updatedAt: row.updated_at,
-  };
-}
-
-function toProjectRecord(row: ProjectFullRow): ProjectRecord {
-  const blueprint = projectBlueprintSchema.parse(row.blueprint_json);
-  return {
-    ...toProjectSummary(row),
-    userId: row.user_id,
-    rawSpecText: row.raw_spec_text,
-    sourceFileKey: row.source_file_key ?? null,
-    blueprint,
-  };
-}
-
 /**
- * Uploads an original spec document (.docx, .pdf, .md, .txt) to the private
- * `spec-documents` bucket under `<userId>/<uuid>-<safeFileName>`.
+ * Uploads an original spec document (.docx, .pdf, .md, .txt) to Convex File Storage.
  */
 export async function uploadUserSpecDocument(params: {
   userId: string;
@@ -111,23 +72,31 @@ export async function uploadUserSpecDocument(params: {
   bytes: Uint8Array;
   mimeType?: string;
 }): Promise<{ storageKey: string; fileName: string; fileSize: number }> {
-  const admin = getInsForgeAdminClient();
+  const client = getConvexHttpClient();
   const safeName = sanitizeStorageFileName(params.fileName);
-  const storageKey = `${params.userId}/${randomUUID()}-${safeName}`;
-  const blob = new Blob([Buffer.from(params.bytes)], {
-    type: params.mimeType || "application/octet-stream",
+  const uploadUrl = await client.mutation(api.backend.generateSpecUploadUrl, {
+    serverSecret: getConvexServerSecret(),
   });
 
-  const { data, error } = await admin.storage
-    .from(SPEC_DOCUMENTS_BUCKET)
-    .upload(storageKey, blob);
+  const uploadRes = await fetch(uploadUrl, {
+    method: "POST",
+    headers: {
+      "Content-Type": params.mimeType || "application/octet-stream",
+    },
+    body: Buffer.from(params.bytes),
+  });
 
-  if (error) {
-    throw new Error(error.message || "Could not store uploaded spec document.");
+  if (!uploadRes.ok) {
+    throw new Error("Could not store uploaded spec document.");
+  }
+
+  const uploaded = (await uploadRes.json()) as { storageId?: string };
+  if (!uploaded.storageId) {
+    throw new Error("Could not store uploaded spec document.");
   }
 
   return {
-    storageKey: data?.key || storageKey,
+    storageKey: uploaded.storageId,
     fileName: params.fileName.trim() || safeName,
     fileSize: params.bytes.byteLength,
   };
@@ -136,69 +105,89 @@ export async function uploadUserSpecDocument(params: {
 export async function downloadUserSpecDocument(
   storageKey: string,
 ): Promise<{ bytes: Uint8Array; contentType: string } | null> {
-  const admin = getInsForgeAdminClient();
-  const { data, error } = await admin.storage
-    .from(SPEC_DOCUMENTS_BUCKET)
-    .download(storageKey);
+  const client = getConvexHttpClient();
+  const url = await client.query(api.backend.getSpecFileUrl, {
+    serverSecret: getConvexServerSecret(),
+    storageId: storageKey,
+  });
 
-  if (error || !data) {
+  if (!url) {
     return null;
   }
 
-  const arrayBuffer = await data.arrayBuffer();
+  const response = await fetch(url);
+  if (!response.ok) {
+    return null;
+  }
+
+  const arrayBuffer = await response.arrayBuffer();
   return {
     bytes: new Uint8Array(arrayBuffer),
-    contentType: data.type || "application/octet-stream",
+    contentType:
+      response.headers.get("content-type") || "application/octet-stream",
   };
 }
 
 export async function deleteUserSpecDocument(storageKey: string): Promise<void> {
-  const admin = getInsForgeAdminClient();
-  await admin.storage.from(SPEC_DOCUMENTS_BUCKET).remove(storageKey);
+  const client = getConvexHttpClient();
+  await client.mutation(api.backend.deleteSpecFile, {
+    serverSecret: getConvexServerSecret(),
+    storageId: storageKey,
+  });
 }
 
 export async function listUserProjects(
   userId: string,
 ): Promise<ProjectSummary[]> {
-  const admin = getInsForgeAdminClient();
-  const { data, error } = await admin.database
-    .from("projects")
-    .select(
-      "id, name, slug, stack_summary, source_file_name, source_file_size, created_at, updated_at",
-    )
-    .eq("user_id", userId)
-    .order("updated_at", { ascending: false });
-
-  if (error || !Array.isArray(data)) {
+  try {
+    const client = getConvexHttpClient();
+    const rows = await client.query(api.backend.listUserProjects, {
+      serverSecret: getConvexServerSecret(),
+      userId: userId as Id<"users">,
+    });
+    return rows;
+  } catch {
     return [];
   }
-
-  return (data as ProjectSummaryRow[]).map(toProjectSummary);
 }
 
 export async function getUserProjectById(
   userId: string,
   projectId: string,
 ): Promise<ProjectRecord | null> {
-  if (!isValidUuid(projectId)) {
+  if (!projectId.trim()) {
     return null;
   }
 
-  const admin = getInsForgeAdminClient();
-  const { data, error } = await admin.database
-    .from("projects")
-    .select(
-      "id, user_id, name, slug, stack_summary, raw_spec_text, source_file_name, source_file_key, source_file_size, blueprint_json, created_at, updated_at",
-    )
-    .eq("id", projectId)
-    .eq("user_id", userId)
-    .maybeSingle();
+  try {
+    const client = getConvexHttpClient();
+    const row = await client.query(api.backend.getUserProjectById, {
+      serverSecret: getConvexServerSecret(),
+      userId: userId as Id<"users">,
+      projectId: projectId.trim(),
+    });
+    if (!row) {
+      return null;
+    }
 
-  if (error || !data) {
+    const blueprint = projectBlueprintSchema.parse(row.blueprintJson);
+    return {
+      id: row.id,
+      userId: row.userId,
+      name: row.name,
+      slug: row.slug,
+      stackSummary: row.stackSummary,
+      rawSpecText: row.rawSpecText,
+      sourceFileName: row.sourceFileName,
+      sourceFileKey: row.sourceFileKey,
+      sourceFileSize: row.sourceFileSize,
+      createdAt: row.createdAt,
+      updatedAt: row.updatedAt,
+      blueprint,
+    };
+  } catch {
     return null;
   }
-
-  return toProjectRecord(data as ProjectFullRow);
 }
 
 export async function createUserProject(params: {
@@ -209,43 +198,41 @@ export async function createUserProject(params: {
   sourceFileKey?: string | null;
   sourceFileSize?: number | null;
 }): Promise<ProjectRecord> {
-  const admin = getInsForgeAdminClient();
-  const now = new Date().toISOString();
+  const client = getConvexHttpClient();
+  const row = await client.mutation(api.backend.createUserProject, {
+    serverSecret: getConvexServerSecret(),
+    userId: params.userId as Id<"users">,
+    name: params.blueprint.project.name,
+    slug: params.blueprint.project.slug,
+    stackSummary: buildStackSummary(params.blueprint),
+    rawSpecText: params.rawSpecText,
+    ...(params.sourceFileName?.trim()
+      ? { sourceFileName: params.sourceFileName.trim() }
+      : {}),
+    ...(params.sourceFileKey?.trim()
+      ? { sourceFileKey: params.sourceFileKey.trim() }
+      : {}),
+    ...(typeof params.sourceFileSize === "number"
+      ? { sourceFileSize: params.sourceFileSize }
+      : {}),
+    blueprintJson: params.blueprint,
+  });
 
-  // Only allow storage keys belonging to this user's prefix
-  const verifiedStorageKey =
-    params.sourceFileKey &&
-    params.sourceFileKey.startsWith(`${params.userId}/`)
-      ? params.sourceFileKey
-      : null;
-
-  const { data, error } = await admin.database
-    .from("projects")
-    .insert([
-      {
-        user_id: params.userId,
-        name: params.blueprint.project.name,
-        slug: params.blueprint.project.slug,
-        stack_summary: buildStackSummary(params.blueprint),
-        raw_spec_text: params.rawSpecText,
-        source_file_name: params.sourceFileName?.trim() || null,
-        source_file_key: verifiedStorageKey,
-        source_file_size: params.sourceFileSize ?? null,
-        blueprint_json: params.blueprint,
-        created_at: now,
-        updated_at: now,
-      },
-    ])
-    .select(
-      "id, user_id, name, slug, stack_summary, raw_spec_text, source_file_name, source_file_key, source_file_size, blueprint_json, created_at, updated_at",
-    )
-    .maybeSingle();
-
-  if (error || !data) {
-    throw new Error(error?.message || "Could not save generated project.");
-  }
-
-  return toProjectRecord(data as ProjectFullRow);
+  const blueprint = projectBlueprintSchema.parse(row.blueprintJson);
+  return {
+    id: row.id,
+    userId: row.userId,
+    name: row.name,
+    slug: row.slug,
+    stackSummary: row.stackSummary,
+    rawSpecText: row.rawSpecText,
+    sourceFileName: row.sourceFileName,
+    sourceFileKey: row.sourceFileKey,
+    sourceFileSize: row.sourceFileSize,
+    createdAt: row.createdAt,
+    updatedAt: row.updatedAt,
+    blueprint,
+  };
 }
 
 export async function updateUserProjectBlueprint(params: {
@@ -253,76 +240,55 @@ export async function updateUserProjectBlueprint(params: {
   projectId: string;
   blueprint: ProjectBlueprint;
 }): Promise<ProjectRecord | null> {
-  if (!isValidUuid(params.projectId)) {
+  if (!params.projectId.trim()) {
     return null;
   }
 
-  const admin = getInsForgeAdminClient();
-  const { data, error } = await admin.database
-    .from("projects")
-    .update({
-      name: params.blueprint.project.name,
-      slug: params.blueprint.project.slug,
-      stack_summary: buildStackSummary(params.blueprint),
-      blueprint_json: params.blueprint,
-      updated_at: new Date().toISOString(),
-    })
-    .eq("id", params.projectId)
-    .eq("user_id", params.userId)
-    .select(
-      "id, user_id, name, slug, stack_summary, raw_spec_text, source_file_name, source_file_key, source_file_size, blueprint_json, created_at, updated_at",
-    )
-    .maybeSingle();
+  const client = getConvexHttpClient();
+  const row = await client.mutation(api.backend.updateUserProjectBlueprint, {
+    serverSecret: getConvexServerSecret(),
+    userId: params.userId as Id<"users">,
+    projectId: params.projectId.trim(),
+    name: params.blueprint.project.name,
+    slug: params.blueprint.project.slug,
+    stackSummary: buildStackSummary(params.blueprint),
+    blueprintJson: params.blueprint,
+  });
 
-  if (error || !data) {
+  if (!row) {
     return null;
   }
 
-  return toProjectRecord(data as ProjectFullRow);
+  const blueprint = projectBlueprintSchema.parse(row.blueprintJson);
+  return {
+    id: row.id,
+    userId: row.userId,
+    name: row.name,
+    slug: row.slug,
+    stackSummary: row.stackSummary,
+    rawSpecText: row.rawSpecText,
+    sourceFileName: row.sourceFileName,
+    sourceFileKey: row.sourceFileKey,
+    sourceFileSize: row.sourceFileSize,
+    createdAt: row.createdAt,
+    updatedAt: row.updatedAt,
+    blueprint,
+  };
 }
 
 export async function deleteUserProject(
   userId: string,
   projectId: string,
 ): Promise<boolean> {
-  if (!isValidUuid(projectId)) {
+  if (!projectId.trim()) {
     return false;
   }
 
-  const admin = getInsForgeAdminClient();
-  const { data: existing, error: fetchError } = await admin.database
-    .from("projects")
-    .select("id, source_file_key")
-    .eq("id", projectId)
-    .eq("user_id", userId)
-    .maybeSingle();
-
-  if (fetchError || !existing) {
-    return false;
-  }
-
-  const { error: deleteError } = await admin.database
-    .from("projects")
-    .delete()
-    .eq("id", projectId)
-    .eq("user_id", userId);
-
-  if (deleteError) {
-    throw new Error(deleteError.message || "Could not delete project.");
-  }
-
-  const storageKey =
-    typeof existing.source_file_key === "string"
-      ? existing.source_file_key
-      : null;
-
-  if (storageKey) {
-    try {
-      await deleteUserSpecDocument(storageKey);
-    } catch {
-      // Non-fatal: DB row is already deleted
-    }
-  }
-
-  return true;
+  const client = getConvexHttpClient();
+  const result = await client.mutation(api.backend.deleteUserProject, {
+    serverSecret: getConvexServerSecret(),
+    userId: userId as Id<"users">,
+    projectId: projectId.trim(),
+  });
+  return Boolean(result?.deleted);
 }

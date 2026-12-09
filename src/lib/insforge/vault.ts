@@ -9,7 +9,12 @@ import {
   type ByokCredentials,
 } from "@/ai/providers";
 import { decryptApiKey, encryptApiKey } from "@/lib/crypto-vault";
-import { getInsForgeAdminClient } from "@/lib/insforge/server";
+import {
+  getConvexHttpClient,
+  getConvexServerSecret,
+} from "@/lib/convex/client";
+import { api } from "../../../convex/_generated/api";
+import type { Id } from "../../../convex/_generated/dataModel";
 
 export interface SavedApiKeySummary {
   provider: AiProviderId;
@@ -45,55 +50,37 @@ export class VaultKeyNotFoundError extends Error {
   }
 }
 
-interface StoredKeyRow {
-  provider: AiProviderId;
-  key_hint: string;
-  preferred_model: string | null;
-  updated_at: string;
-}
-
-interface EncryptedKeyRow extends StoredKeyRow {
-  encrypted_key: string;
-  iv: string;
-  auth_tag: string;
-}
-
-function toSummary(row: StoredKeyRow): SavedApiKeySummary {
-  return {
-    provider: row.provider,
-    keyHint: row.key_hint,
-    preferredModel: row.preferred_model ?? null,
-    updatedAt: row.updated_at,
-  };
-}
-
 /**
  * Lists the user's saved API key providers as masked summaries only.
  * Never returns ciphertext or plaintext keys to callers.
  */
 export const listMaskedUserApiKeys = cache(
   async (userId: string): Promise<SavedApiKeySummary[]> => {
-    const admin = getInsForgeAdminClient();
-    const { data, error } = await admin.database
-      .from("user_api_keys")
-      .select("provider, key_hint, preferred_model, updated_at")
-      .eq("user_id", userId)
-      .order("updated_at", { ascending: false });
+    try {
+      const client = getConvexHttpClient();
+      const rows = await client.query(api.backend.listUserApiKeys, {
+        serverSecret: getConvexServerSecret(),
+        userId: userId as Id<"users">,
+      });
 
-    if (error || !Array.isArray(data)) {
+      return rows
+        .filter((row): row is SavedApiKeySummary =>
+          aiProviderIdSchema.safeParse(row.provider).success,
+        )
+        .map((row) => ({
+          provider: row.provider,
+          keyHint: row.keyHint,
+          preferredModel: row.preferredModel ?? null,
+          updatedAt: row.updatedAt,
+        }));
+    } catch {
       return [];
     }
-
-    return (data as Array<Omit<StoredKeyRow, "provider"> & { provider: string }>)
-      .filter((row): row is StoredKeyRow =>
-        aiProviderIdSchema.safeParse(row.provider).success,
-      )
-      .map(toSummary);
   },
 );
 
 /**
- * Encrypts a user's BYOK key with AES-256-GCM and upserts it into public.user_api_keys.
+ * Encrypts a user's BYOK key with AES-256-GCM and upserts it into Convex user_api_keys.
  */
 export async function upsertUserApiKey(params: {
   userId: string;
@@ -102,35 +89,26 @@ export async function upsertUserApiKey(params: {
   preferredModel?: string | null;
 }): Promise<SavedApiKeySummary> {
   const encrypted = encryptApiKey(params.apiKey);
-  const admin = getInsForgeAdminClient();
-  const now = new Date().toISOString();
-  const preferredModel = params.preferredModel?.trim() || null;
+  const client = getConvexHttpClient();
+  const preferredModel = params.preferredModel?.trim() || undefined;
 
-  const { data, error } = await admin.database
-    .from("user_api_keys")
-    .upsert(
-      [
-        {
-          user_id: params.userId,
-          provider: params.provider,
-          encrypted_key: encrypted.encryptedKey,
-          iv: encrypted.iv,
-          auth_tag: encrypted.authTag,
-          key_hint: encrypted.keyHint,
-          preferred_model: preferredModel,
-          updated_at: now,
-        },
-      ],
-      { onConflict: "user_id,provider" },
-    )
-    .select("provider, key_hint, preferred_model, updated_at")
-    .maybeSingle();
+  const saved = await client.mutation(api.backend.upsertUserApiKey, {
+    serverSecret: getConvexServerSecret(),
+    userId: params.userId as Id<"users">,
+    provider: params.provider,
+    encryptedKey: encrypted.encryptedKey,
+    iv: encrypted.iv,
+    authTag: encrypted.authTag,
+    keyHint: encrypted.keyHint,
+    ...(preferredModel ? { preferredModel } : {}),
+  });
 
-  if (error || !data) {
-    throw new Error(error?.message || "Could not save API key to vault.");
-  }
-
-  return toSummary(data as StoredKeyRow);
+  return {
+    provider: saved.provider as AiProviderId,
+    keyHint: saved.keyHint,
+    preferredModel: saved.preferredModel ?? null,
+    updatedAt: saved.updatedAt,
+  };
 }
 
 /**
@@ -140,16 +118,12 @@ export async function deleteUserApiKey(
   userId: string,
   provider: AiProviderId,
 ): Promise<void> {
-  const admin = getInsForgeAdminClient();
-  const { error } = await admin.database
-    .from("user_api_keys")
-    .delete()
-    .eq("user_id", userId)
-    .eq("provider", provider);
-
-  if (error) {
-    throw new Error(error.message || "Could not delete saved API key.");
-  }
+  const client = getConvexHttpClient();
+  await client.mutation(api.backend.deleteUserApiKey, {
+    serverSecret: getConvexServerSecret(),
+    userId: userId as Id<"users">,
+    provider,
+  });
 }
 
 /**
@@ -161,31 +135,27 @@ export async function resolveUserAiCredentials(
   input: CredentialInput,
 ): Promise<ByokCredentials> {
   if (input.useSavedKey === true) {
-    const admin = getInsForgeAdminClient();
-    const { data, error } = await admin.database
-      .from("user_api_keys")
-      .select(
-        "provider, encrypted_key, iv, auth_tag, key_hint, preferred_model, updated_at",
-      )
-      .eq("user_id", userId)
-      .eq("provider", input.provider)
-      .maybeSingle();
+    const client = getConvexHttpClient();
+    const row = await client.query(api.backend.getEncryptedUserApiKey, {
+      serverSecret: getConvexServerSecret(),
+      userId: userId as Id<"users">,
+      provider: input.provider,
+    });
 
-    if (error || !data) {
+    if (!row) {
       throw new VaultKeyNotFoundError(input.provider);
     }
 
-    const row = data as EncryptedKeyRow;
     const apiKey = decryptApiKey({
-      encryptedKey: row.encrypted_key,
+      encryptedKey: row.encryptedKey,
       iv: row.iv,
-      authTag: row.auth_tag,
+      authTag: row.authTag,
     });
 
     return {
       provider: input.provider,
       apiKey,
-      model: input.model || row.preferred_model || undefined,
+      model: input.model || row.preferredModel || undefined,
       baseUrl: input.baseUrl,
     };
   }

@@ -1,11 +1,10 @@
-import { createAuthActions } from "@insforge/sdk/ssr";
 import { NextResponse, type NextRequest } from "next/server";
 import { z } from "zod";
 import {
-  getInsForgeAnonKey,
-  getInsForgeBaseUrl,
-  getUserProfileById,
-  syncUserProfileAndLead,
+  authenticateUserWithEmailPassword,
+  getRequestOrigin,
+  SESSION_COOKIE_NAME,
+  SESSION_TTL_SECONDS,
 } from "@/lib/insforge/server";
 
 export const runtime = "nodejs";
@@ -31,58 +30,35 @@ export async function POST(request: NextRequest) {
     }
 
     const { email, password } = parsed.data;
-    const cookieCarrier = NextResponse.json({ ok: true });
+    const result = await authenticateUserWithEmailPassword({ email, password });
 
-    const auth = createAuthActions({
-      baseUrl: getInsForgeBaseUrl(),
-      anonKey: getInsForgeAnonKey(),
-      requestCookies: request.cookies,
-      responseCookies: cookieCarrier.cookies,
-    });
-
-    const { data, error } = await auth.signInWithPassword({
-      email,
-      password,
-    });
-
-    if (error || !data?.user) {
-      const msg = error?.message || "Invalid email or password.";
-      const needsVerification = /verif/i.test(msg);
+    if (!result.ok) {
       return NextResponse.json(
-        { error: msg, needsVerification },
+        { error: result.error, needsVerification: false },
         { status: 401 },
       );
     }
 
-    let profile = await getUserProfileById(data.user.id);
-    if (!profile) {
-      profile = await syncUserProfileAndLead({
-        userId: data.user.id,
-        fullName:
-          typeof data.user.profile?.name === "string"
-            ? data.user.profile.name
-            : email.split("@")[0] || "Builder",
-        email: data.user.email,
-        source: "account-signin",
-        preserveExistingName: true,
-      });
-    }
-
-    const finalResponse = NextResponse.json(
+    const origin = getRequestOrigin(request);
+    const response = NextResponse.json(
       {
         authenticated: true,
-        onboardingCompleted: Boolean(profile?.onboarding_completed),
-        user: data.user,
-        profile,
+        onboardingCompleted: Boolean(result.profile?.onboarding_completed),
+        user: result.user,
+        profile: result.profile,
       },
       { status: 200 },
     );
 
-    for (const cookie of cookieCarrier.cookies.getAll()) {
-      finalResponse.cookies.set(cookie);
-    }
+    response.cookies.set(SESSION_COOKIE_NAME, result.sessionToken, {
+      httpOnly: true,
+      sameSite: "lax",
+      secure: origin.startsWith("https://"),
+      path: "/",
+      maxAge: SESSION_TTL_SECONDS,
+    });
 
-    return finalResponse;
+    return response;
   } catch (error) {
     return NextResponse.json(
       {

@@ -262,31 +262,6 @@ export function SignInClient() {
 
             {mode === "signin" && (
               <>
-                <div className="grid grid-cols-2 gap-2.5">
-                  <Button
-                    asChild
-                    variant="outline"
-                    className="h-11 w-full text-xs"
-                  >
-                    <a href="/api/auth/oauth/start?provider=google">Google</a>
-                  </Button>
-                  <Button
-                    asChild
-                    variant="outline"
-                    className="h-11 w-full text-xs"
-                  >
-                    <a href="/api/auth/oauth/start?provider=github">GitHub</a>
-                  </Button>
-                </div>
-
-                <div className="relative flex items-center justify-center">
-                  <div className="h-px w-full bg-border" />
-                  <span className="bg-card px-2.5 font-mono text-[10px] uppercase tracking-wider text-muted-foreground">
-                    or email
-                  </span>
-                  <div className="h-px w-full bg-border" />
-                </div>
-
                 <form
                   onSubmit={(e) => void handleSignIn(e)}
                   className="space-y-3.5"
@@ -321,17 +296,6 @@ export function SignInClient() {
                         <KeyRound className="h-3.5 w-3.5 text-primary" />
                         Password
                       </label>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setMode("forgot");
-                          setErrorMessage(null);
-                          setStatusMessage(null);
-                        }}
-                        className="cursor-pointer text-xs text-primary hover:underline"
-                      >
-                        Forgot password?
-                      </button>
                     </div>
                     <input
                       id="si-password"

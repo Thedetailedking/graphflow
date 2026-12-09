@@ -1,15 +1,15 @@
-import { createRefreshAuthRouter } from "@insforge/sdk/ssr";
-import {
-  getInsForgeAnonKey,
-  getInsForgeBaseUrl,
-} from "@/lib/insforge/server";
+import { NextResponse } from "next/server";
+import { getCurrentAuthSession } from "@/lib/insforge/server";
 
 export const runtime = "nodejs";
 
-export async function POST(request: Request) {
-  const router = createRefreshAuthRouter({
-    baseUrl: getInsForgeBaseUrl(),
-    anonKey: getInsForgeAnonKey(),
-  });
-  return router.POST(request);
+export async function POST() {
+  const session = await getCurrentAuthSession();
+  if (!session) {
+    return NextResponse.json({ authenticated: false }, { status: 401 });
+  }
+  return NextResponse.json(
+    { authenticated: true, user: session.user, profile: session.profile },
+    { status: 200 },
+  );
 }

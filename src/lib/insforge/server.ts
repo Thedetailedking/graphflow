@@ -1,11 +1,24 @@
 import "server-only";
 
-import { createAdminClient } from "@insforge/sdk";
-import { createServerClient } from "@insforge/sdk/ssr";
 import { cookies } from "next/headers";
 import { cache } from "react";
 import type { AgentTargetId, BuilderProfileId } from "@/domain";
 import { normalizeAiProviderId, type AiProviderId } from "@/ai/providers";
+import {
+  generateSessionToken,
+  getConvexHttpClient,
+  getConvexServerSecret,
+  hashPassword,
+  hashSessionToken,
+  SESSION_COOKIE_NAME,
+  SESSION_TTL_MS,
+  SESSION_TTL_SECONDS,
+  verifyPassword,
+} from "@/lib/convex/client";
+import { api } from "../../../convex/_generated/api";
+import type { Id } from "../../../convex/_generated/dataModel";
+
+export { SESSION_COOKIE_NAME, SESSION_TTL_SECONDS };
 
 export interface AuthenticatedUser {
   id: string;
@@ -39,28 +52,39 @@ export class UnauthorizedError extends Error {
   }
 }
 
-export function getInsForgeBaseUrl(): string {
-  const url = (
-    process.env.NEXT_PUBLIC_INSFORGE_URL ??
-    process.env.INSFORGE_BASE_URL ??
-    ""
-  ).trim();
-  if (!url) {
-    throw new Error("NEXT_PUBLIC_INSFORGE_URL is not configured.");
-  }
-  return url;
+interface ConvexProfileDoc {
+  userId: string;
+  fullName: string;
+  email: string;
+  phone: string;
+  builderProfile: string;
+  defaultAgentTargets: string[];
+  preferredProvider: string;
+  onboardingCompleted: boolean;
+  createdAt: string;
+  updatedAt: string;
 }
 
-export function getInsForgeAnonKey(): string {
-  const anonKey = (
-    process.env.NEXT_PUBLIC_INSFORGE_ANON_KEY ??
-    process.env.INSFORGE_ANON_KEY ??
-    ""
-  ).trim();
-  if (!anonKey) {
-    throw new Error("NEXT_PUBLIC_INSFORGE_ANON_KEY is not configured.");
-  }
-  return anonKey;
+function mapConvexProfile(doc: ConvexProfileDoc | null | undefined): UserProfileRecord | null {
+  if (!doc) return null;
+  const builderProfile: BuilderProfileId =
+    doc.builderProfile === "intermediate" || doc.builderProfile === "experienced"
+      ? doc.builderProfile
+      : "first-time";
+  return {
+    user_id: doc.userId,
+    full_name: doc.fullName,
+    email: doc.email,
+    phone: doc.phone,
+    builder_profile: builderProfile,
+    default_agent_targets: (doc.defaultAgentTargets.length > 0
+      ? doc.defaultAgentTargets
+      : ["t3-code", "codex"]) as AgentTargetId[],
+    preferred_provider: normalizeAiProviderId(doc.preferredProvider),
+    onboarding_completed: Boolean(doc.onboardingCompleted),
+    created_at: doc.createdAt,
+    updated_at: doc.updatedAt,
+  };
 }
 
 export function getRequestOrigin(request: Request): string {
@@ -76,68 +100,49 @@ export function getRequestOrigin(request: Request): string {
   return new URL(request.url).origin;
 }
 
-export function getInsForgeAdminClient() {
-  const baseUrl = getInsForgeBaseUrl();
-  const apiKey = (process.env.INSFORGE_API_KEY ?? "").trim();
-  if (!apiKey) {
-    throw new Error("INSFORGE_API_KEY is not configured on the server.");
-  }
-  return createAdminClient({ baseUrl, apiKey });
-}
-
-export async function getInsForgeServerClient() {
-  const baseUrl = getInsForgeBaseUrl();
-  const anonKey = getInsForgeAnonKey();
-  const cookieStore = await cookies();
-  return createServerClient({
-    baseUrl,
-    anonKey,
-    cookies: cookieStore,
-  });
-}
-
 export async function getUserProfileById(
   userId: string,
 ): Promise<UserProfileRecord | null> {
-  const admin = getInsForgeAdminClient();
-  const { data, error } = await admin.database
-    .from("user_profiles")
-    .select("*")
-    .eq("user_id", userId)
-    .maybeSingle();
-
-  if (error || !data) {
+  try {
+    const client = getConvexHttpClient();
+    const doc = await client.query(api.backend.getUserProfileByUserId, {
+      serverSecret: getConvexServerSecret(),
+      userId: userId as Id<"users">,
+    });
+    return mapConvexProfile(doc);
+  } catch {
     return null;
   }
-
-  const record = data as UserProfileRecord;
-  return {
-    ...record,
-    preferred_provider: normalizeAiProviderId(record.preferred_provider),
-  };
 }
 
 export const getCurrentAuthSession = cache(
   async (): Promise<AuthSession | null> => {
     try {
-      const client = await getInsForgeServerClient();
-      const { data, error } = await client.auth.getCurrentUser();
-      if (error || !data?.user?.id) {
+      const cookieStore = await cookies();
+      const rawToken = cookieStore.get(SESSION_COOKIE_NAME)?.value?.trim();
+      if (!rawToken) {
         return null;
       }
 
-      const user: AuthenticatedUser = {
-        id: data.user.id,
-        email: data.user.email,
-        name:
-          (typeof data.user.profile?.name === "string"
-            ? data.user.profile.name
-            : undefined) ?? undefined,
-        emailVerified: data.user.emailVerified,
-      };
+      const client = getConvexHttpClient();
+      const result = await client.query(api.backend.getSessionByTokenHash, {
+        serverSecret: getConvexServerSecret(),
+        tokenHash: hashSessionToken(rawToken),
+      });
 
-      const profile = await getUserProfileById(user.id);
-      return { user, profile };
+      if (!result?.user?.id) {
+        return null;
+      }
+
+      return {
+        user: {
+          id: result.user.id,
+          email: result.user.email,
+          name: result.user.name,
+          emailVerified: result.user.emailVerified,
+        },
+        profile: mapConvexProfile(result.profile),
+      };
     } catch {
       return null;
     }
@@ -154,7 +159,7 @@ export async function requireAuthSession(): Promise<AuthSession> {
 
 /**
  * Consistent server-side check for whether a signed-in user still needs to
- * provide a valid phone number (e.g., first-time Google/GitHub OAuth users).
+ * provide a valid phone number (e.g., first-time OAuth users).
  */
 export function needsPhoneCompletion(
   profile: UserProfileRecord | null,
@@ -173,92 +178,161 @@ export async function syncUserProfileAndLead(params: {
   source?: string;
   preserveExistingName?: boolean;
 }): Promise<UserProfileRecord | null> {
-  const admin = getInsForgeAdminClient();
-  const normalizedEmail = params.email.trim().toLowerCase();
-  const providedName =
-    params.fullName.trim() || normalizedEmail.split("@")[0] || "Builder";
-  const normalizedPhone = (params.phone ?? "").trim();
+  const client = getConvexHttpClient();
+  const doc = await client.mutation(api.backend.syncUserProfileAndLead, {
+    serverSecret: getConvexServerSecret(),
+    ...(params.userId ? { userId: params.userId as Id<"users"> } : {}),
+    fullName: params.fullName,
+    email: params.email,
+    ...(params.phone !== undefined ? { phone: params.phone } : {}),
+    ...(params.source !== undefined ? { source: params.source } : {}),
+    ...(params.preserveExistingName !== undefined
+      ? { preserveExistingName: params.preserveExistingName }
+      : {}),
+  });
+  return mapConvexProfile(doc);
+}
 
-  let profile: UserProfileRecord | null = null;
-  let effectiveName = providedName;
+export async function updateUserProfileById(params: {
+  userId: string;
+  fullName?: string;
+  phone?: string;
+  builderProfile?: BuilderProfileId;
+  defaultAgentTargets?: AgentTargetId[];
+  preferredProvider?: AiProviderId;
+  onboardingCompleted?: boolean;
+}): Promise<UserProfileRecord | null> {
+  const client = getConvexHttpClient();
+  const doc = await client.mutation(api.backend.updateUserProfile, {
+    serverSecret: getConvexServerSecret(),
+    userId: params.userId as Id<"users">,
+    ...(params.fullName !== undefined ? { fullName: params.fullName } : {}),
+    ...(params.phone !== undefined ? { phone: params.phone } : {}),
+    ...(params.builderProfile !== undefined
+      ? { builderProfile: params.builderProfile }
+      : {}),
+    ...(params.defaultAgentTargets !== undefined
+      ? { defaultAgentTargets: params.defaultAgentTargets }
+      : {}),
+    ...(params.preferredProvider !== undefined
+      ? { preferredProvider: params.preferredProvider }
+      : {}),
+    ...(params.onboardingCompleted !== undefined
+      ? { onboardingCompleted: params.onboardingCompleted }
+      : {}),
+  });
+  return mapConvexProfile(doc);
+}
 
-  if (params.userId) {
-    const existing = await getUserProfileById(params.userId);
-    const mergedPhone = normalizedPhone || existing?.phone || "";
-    const mergedName =
-      params.preserveExistingName && existing?.full_name?.trim()
-        ? existing.full_name.trim()
-        : providedName || existing?.full_name || "Builder";
-    effectiveName = mergedName;
+export async function createSessionForUser(userId: string): Promise<string> {
+  const { rawToken, tokenHash } = generateSessionToken();
+  const client = getConvexHttpClient();
+  await client.mutation(api.backend.createSession, {
+    serverSecret: getConvexServerSecret(),
+    userId: userId as Id<"users">,
+    tokenHash,
+    expiresAt: Date.now() + SESSION_TTL_MS,
+  });
+  return rawToken;
+}
 
-    const { data } = await admin.database
-      .from("user_profiles")
-      .upsert(
-        [
-          {
-            user_id: params.userId,
-            full_name: mergedName,
-            email: normalizedEmail,
-            phone: mergedPhone,
-            updated_at: new Date().toISOString(),
-          },
-        ],
-        { onConflict: "user_id" },
-      )
-      .select()
-      .maybeSingle();
+export async function revokeSessionByRawToken(rawToken: string): Promise<void> {
+  const client = getConvexHttpClient();
+  await client.mutation(api.backend.deleteSessionByTokenHash, {
+    serverSecret: getConvexServerSecret(),
+    tokenHash: hashSessionToken(rawToken),
+  });
+}
 
-    if (data) {
-      const record = data as UserProfileRecord;
-      profile = {
-        ...record,
-        preferred_provider: normalizeAiProviderId(record.preferred_provider),
-      };
-    }
+export async function registerUserWithEmailPassword(params: {
+  fullName: string;
+  email: string;
+  phone: string;
+  password: string;
+}): Promise<
+  | { ok: true; user: AuthenticatedUser; profile: UserProfileRecord | null; sessionToken: string }
+  | { ok: false; error: string }
+> {
+  const client = getConvexHttpClient();
+  const passwordHash = hashPassword(params.password);
+  const created = await client.mutation(api.backend.createUserWithPassword, {
+    serverSecret: getConvexServerSecret(),
+    email: params.email,
+    passwordHash,
+    name: params.fullName,
+  });
+
+  if (created.conflict || !created.user) {
+    return {
+      ok: false,
+      error: "An account with this email already exists. Please sign in instead.",
+    };
   }
 
-  // Keep public.leads cleanly synced without duplicates or name clobbering
-  const { data: existingLead } = await admin.database
-    .from("leads")
-    .select("id, full_name, phone")
-    .ilike("email", normalizedEmail)
-    .maybeSingle();
+  const profile = await syncUserProfileAndLead({
+    userId: created.user._id,
+    fullName: params.fullName,
+    email: created.user.email,
+    phone: params.phone,
+    source: "account-signup",
+  });
 
-  const effectivePhone =
-    normalizedPhone ||
-    (existingLead && typeof existingLead.phone === "string"
-      ? existingLead.phone
-      : "") ||
-    "pending";
+  const sessionToken = await createSessionForUser(created.user._id);
+  return {
+    ok: true,
+    user: {
+      id: created.user._id,
+      email: created.user.email,
+      name: created.user.name,
+      emailVerified: created.user.emailVerified,
+    },
+    profile,
+    sessionToken,
+  };
+}
 
-  const leadName =
-    params.preserveExistingName &&
-    existingLead &&
-    typeof existingLead.full_name === "string" &&
-    existingLead.full_name.trim()
-      ? existingLead.full_name.trim()
-      : effectiveName;
+export async function authenticateUserWithEmailPassword(params: {
+  email: string;
+  password: string;
+}): Promise<
+  | { ok: true; user: AuthenticatedUser; profile: UserProfileRecord | null; sessionToken: string }
+  | { ok: false; error: string }
+> {
+  const client = getConvexHttpClient();
+  const userDoc = await client.query(api.backend.getUserByEmail, {
+    serverSecret: getConvexServerSecret(),
+    email: params.email,
+  });
 
-  if (existingLead?.id) {
-    await admin.database
-      .from("leads")
-      .update({
-        ...(params.userId ? { user_id: params.userId } : {}),
-        full_name: leadName,
-        phone: effectivePhone,
-      })
-      .eq("id", existingLead.id);
-  } else {
-    await admin.database.from("leads").insert([
-      {
-        ...(params.userId ? { user_id: params.userId } : {}),
-        full_name: leadName,
-        email: normalizedEmail,
-        phone: effectivePhone,
-        source: params.source ?? "account-signup",
-      },
-    ]);
+  if (
+    !userDoc ||
+    !userDoc.passwordHash ||
+    !verifyPassword(params.password, userDoc.passwordHash)
+  ) {
+    return { ok: false, error: "Invalid email or password." };
   }
 
-  return profile;
+  let profile = await getUserProfileById(userDoc._id);
+  if (!profile) {
+    profile = await syncUserProfileAndLead({
+      userId: userDoc._id,
+      fullName: userDoc.name || userDoc.email.split("@")[0] || "Builder",
+      email: userDoc.email,
+      source: "account-signin",
+      preserveExistingName: true,
+    });
+  }
+
+  const sessionToken = await createSessionForUser(userDoc._id);
+  return {
+    ok: true,
+    user: {
+      id: userDoc._id,
+      email: userDoc.email,
+      name: userDoc.name,
+      emailVerified: userDoc.emailVerified,
+    },
+    profile,
+    sessionToken,
+  };
 }

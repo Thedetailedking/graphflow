@@ -1,5 +1,6 @@
-import { createAdminClient, createClient } from "@insforge/sdk";
+import { ConvexHttpClient } from "convex/browser";
 import { z } from "zod";
+import { api } from "../../convex/_generated/api";
 
 export const leadSubmissionSchema = z.object({
   fullName: z
@@ -29,12 +30,12 @@ export type LeadSubmission = z.infer<typeof leadSubmissionSchema>;
 
 export interface LeadSaveResult {
   saved: boolean;
-  storage: "insforge" | "webhook" | "insforge+webhook" | "local-dev-noop";
+  storage: "convex" | "webhook" | "convex+webhook" | "local-dev-noop";
 }
 
 export interface LeadEnvConfig {
-  insforgeBaseUrl?: string;
-  insforgeApiKey?: string;
+  convexUrl?: string;
+  convexServerSecret?: string;
   webhookUrl?: string;
 }
 
@@ -44,39 +45,32 @@ export async function saveLeadSubmission(
 ): Promise<LeadSaveResult> {
   const lead = leadSubmissionSchema.parse(rawInput);
 
-  const baseUrl = (
-    envOverride?.insforgeBaseUrl ?? process.env.INSFORGE_BASE_URL ?? ""
+  const convexUrl = (
+    envOverride?.convexUrl ??
+    process.env.CONVEX_URL ??
+    process.env.NEXT_PUBLIC_CONVEX_URL ??
+    ""
   ).trim();
-  const apiKey = (
-    envOverride?.insforgeApiKey ?? process.env.INSFORGE_API_KEY ?? ""
+  const serverSecret = (
+    envOverride?.convexServerSecret ?? process.env.CONVEX_SERVER_SECRET ?? ""
   ).trim();
   const webhookUrl = (
     envOverride?.webhookUrl ?? process.env.LEADS_WEBHOOK_URL ?? ""
   ).trim();
 
-  let savedToInsForge = false;
+  let savedToConvex = false;
   let savedToWebhook = false;
 
-  if (baseUrl && apiKey) {
-    const client = apiKey.startsWith("ik_")
-      ? createAdminClient({ baseUrl, apiKey })
-      : createClient({ baseUrl, anonKey: apiKey });
-
-    const { error } = await client.database.from("leads").insert([
-      {
-        full_name: lead.fullName,
-        email: lead.email,
-        phone: lead.phone,
-        source: lead.source,
-      },
-    ]);
-
-    if (error) {
-      throw new Error(
-        `Could not save registration details: ${error.message || "database error"}`,
-      );
-    }
-    savedToInsForge = true;
+  if (convexUrl && serverSecret) {
+    const client = new ConvexHttpClient(convexUrl);
+    await client.mutation(api.backend.insertLead, {
+      serverSecret,
+      fullName: lead.fullName,
+      email: lead.email,
+      phone: lead.phone,
+      source: lead.source,
+    });
+    savedToConvex = true;
   }
 
   if (webhookUrl) {
@@ -98,16 +92,15 @@ export async function saveLeadSubmission(
     savedToWebhook = true;
   }
 
-  if (savedToInsForge && savedToWebhook) {
-    return { saved: true, storage: "insforge+webhook" };
+  if (savedToConvex && savedToWebhook) {
+    return { saved: true, storage: "convex+webhook" };
   }
-  if (savedToInsForge) {
-    return { saved: true, storage: "insforge" };
+  if (savedToConvex) {
+    return { saved: true, storage: "convex" };
   }
   if (savedToWebhook) {
     return { saved: true, storage: "webhook" };
   }
 
-  // Graceful fallback when running on localhost before INSFORGE_* env vars are added
   return { saved: true, storage: "local-dev-noop" };
 }

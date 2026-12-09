@@ -1,10 +1,10 @@
-import { createAuthActions } from "@insforge/sdk/ssr";
 import { NextResponse, type NextRequest } from "next/server";
 import { z } from "zod";
 import {
-  getInsForgeAnonKey,
-  getInsForgeBaseUrl,
-  syncUserProfileAndLead,
+  getRequestOrigin,
+  registerUserWithEmailPassword,
+  SESSION_COOKIE_NAME,
+  SESSION_TTL_SECONDS,
 } from "@/lib/insforge/server";
 
 export const runtime = "nodejs";
@@ -41,55 +41,38 @@ export async function POST(request: NextRequest) {
     }
 
     const { fullName, email, phone, password } = parsed.data;
-    const response = NextResponse.json({ ok: true });
-
-    const auth = createAuthActions({
-      baseUrl: getInsForgeBaseUrl(),
-      anonKey: getInsForgeAnonKey(),
-      requestCookies: request.cookies,
-      responseCookies: response.cookies,
-    });
-
-    const { data, error } = await auth.signUp({
-      email,
-      password,
-      name: fullName,
-    });
-
-    if (error) {
-      return NextResponse.json(
-        { error: error.message || "Could not create account." },
-        { status: 400 },
-      );
-    }
-
-    await syncUserProfileAndLead({
-      userId: data?.user?.id ?? null,
+    const result = await registerUserWithEmailPassword({
       fullName,
       email,
       phone,
-      source: "account-signup",
+      password,
     });
 
-    const needsVerification = Boolean(
-      data?.requireEmailVerification ?? !data?.user?.emailVerified,
-    );
+    if (!result.ok) {
+      return NextResponse.json({ error: result.error }, { status: 400 });
+    }
 
-    const finalResponse = NextResponse.json(
+    const origin = getRequestOrigin(request);
+    const response = NextResponse.json(
       {
-        authenticated: !needsVerification,
-        needsVerification,
+        authenticated: true,
+        needsVerification: false,
         email,
-        user: data?.user ?? null,
+        user: result.user,
+        profile: result.profile,
       },
       { status: 200 },
     );
 
-    for (const cookie of response.cookies.getAll()) {
-      finalResponse.cookies.set(cookie);
-    }
+    response.cookies.set(SESSION_COOKIE_NAME, result.sessionToken, {
+      httpOnly: true,
+      sameSite: "lax",
+      secure: origin.startsWith("https://"),
+      path: "/",
+      maxAge: SESSION_TTL_SECONDS,
+    });
 
-    return finalResponse;
+    return response;
   } catch (error) {
     return NextResponse.json(
       {

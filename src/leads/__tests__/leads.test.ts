@@ -58,7 +58,7 @@ describe("Lead Capture Schema, Storage Adapter & Route Handler", () => {
         email: "chidi@example.com",
         phone: "+2348023456789",
       },
-      { insforgeBaseUrl: "", insforgeApiKey: "", webhookUrl: "" },
+      { convexUrl: "", convexServerSecret: "", webhookUrl: "" },
     );
     expect(localRes.storage).toBe("local-dev-noop");
 
@@ -72,7 +72,7 @@ describe("Lead Capture Schema, Storage Adapter & Route Handler", () => {
         email: "chidi@example.com",
         phone: "+2348023456789",
       },
-      { webhookUrl: "https://hooks.example.com/leads" },
+      { convexUrl: "", convexServerSecret: "", webhookUrl: "https://hooks.example.com/leads" },
     );
 
     expect(webhookRes.storage).toBe("webhook");

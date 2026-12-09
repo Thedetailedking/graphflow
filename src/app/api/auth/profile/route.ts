@@ -3,10 +3,10 @@ import { z } from "zod";
 import { aiProviderIdSchema } from "@/ai/providers";
 import { agentTargetIdSchema, builderProfileIdSchema } from "@/domain";
 import {
-  getInsForgeAdminClient,
   requireAuthSession,
   syncUserProfileAndLead,
   UnauthorizedError,
+  updateUserProfileById,
 } from "@/lib/insforge/server";
 
 export const runtime = "nodejs";
@@ -46,7 +46,6 @@ export async function PATCH(request: Request) {
     }
 
     const d = parsed.data;
-    const admin = getInsForgeAdminClient();
 
     await syncUserProfileAndLead({
       userId: session.user.id,
@@ -56,35 +55,24 @@ export async function PATCH(request: Request) {
       source: "profile-update",
     });
 
-    const patchFields: Record<string, unknown> = {
-      updated_at: new Date().toISOString(),
-    };
-    if (d.fullName !== undefined) patchFields.full_name = d.fullName;
-    if (d.phone !== undefined) patchFields.phone = d.phone;
-    if (d.builderProfile !== undefined)
-      patchFields.builder_profile = d.builderProfile;
-    if (d.defaultAgentTargets !== undefined)
-      patchFields.default_agent_targets = d.defaultAgentTargets;
-    if (d.preferredProvider !== undefined)
-      patchFields.preferred_provider = d.preferredProvider;
-    if (d.onboardingCompleted !== undefined)
-      patchFields.onboarding_completed = d.onboardingCompleted;
+    const updated = await updateUserProfileById({
+      userId: session.user.id,
+      fullName: d.fullName,
+      phone: d.phone,
+      builderProfile: d.builderProfile,
+      defaultAgentTargets: d.defaultAgentTargets,
+      preferredProvider: d.preferredProvider,
+      onboardingCompleted: d.onboardingCompleted,
+    });
 
-    const { data, error } = await admin.database
-      .from("user_profiles")
-      .update(patchFields)
-      .eq("user_id", session.user.id)
-      .select()
-      .single();
-
-    if (error) {
+    if (!updated) {
       return NextResponse.json(
-        { error: error.message || "Could not update profile." },
+        { error: "Could not update profile." },
         { status: 500 },
       );
     }
 
-    return NextResponse.json({ profile: data }, { status: 200 });
+    return NextResponse.json({ profile: updated }, { status: 200 });
   } catch (error) {
     if (error instanceof UnauthorizedError) {
       return NextResponse.json({ error: error.message }, { status: 401 });
