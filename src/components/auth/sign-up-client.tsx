@@ -187,9 +187,14 @@ export function SignUpClient() {
                     </label>
                     <input
                       id="su-name"
+                      name="fullName"
                       type="text"
                       required
                       autoComplete="name"
+                      data-1p-ignore="true"
+                      data-lpignore="true"
+                      data-bwignore="true"
+                      data-protonpass-ignore="true"
                       value={fullName}
                       onChange={(e) => setFullName(e.target.value)}
                       placeholder="Chidi Okonkwo"
@@ -207,6 +212,7 @@ export function SignUpClient() {
                     </label>
                     <input
                       id="su-email"
+                      name="email"
                       type="email"
                       required
                       inputMode="email"
@@ -228,10 +234,15 @@ export function SignUpClient() {
                     </label>
                     <input
                       id="su-phone"
+                      name="phone"
                       type="tel"
                       required
                       inputMode="tel"
                       autoComplete="tel"
+                      data-1p-ignore="true"
+                      data-lpignore="true"
+                      data-bwignore="true"
+                      data-protonpass-ignore="true"
                       value={phone}
                       onChange={(e) => setPhone(e.target.value)}
                       placeholder="+234 801 234 5678"
@@ -249,6 +260,7 @@ export function SignUpClient() {
                     </label>
                     <input
                       id="su-password"
+                      name="password"
                       type="password"
                       required
                       minLength={6}
